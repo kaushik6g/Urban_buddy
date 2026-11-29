@@ -96,6 +96,7 @@ const joinCommunity = asyncHandler(async (req, res, next) => {
 });
 
 const getLeaderboard = asyncHandler(async (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
   const { data: viewer, error: viewerError } = await supabase
     .from('users').select('community_id').eq('id', req.user.id).single();
   if (viewerError) return next(new ApiError(500, viewerError.message));
