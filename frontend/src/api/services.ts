@@ -36,6 +36,7 @@ export const complaintApi = {
 };
 
 export const adminApi = {
+  dashboard: () => api.get('/admin/dashboard'),
   listComplaints: () => api.get('/admin/complaints'),
   getCommunity: () => api.get('/admin/community'),
   approveComplaint: (id: string) => api.put(`/admin/complaints/${id}/approve`),

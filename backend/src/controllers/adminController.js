@@ -38,6 +38,14 @@ const getAllComplaints = asyncHandler(async (req, res, next) => {
   });
 });
 
+const getDashboard = asyncHandler(async (req, res) => {
+  const { data, error } = await supabase.rpc('community_dashboard', { p_admin: req.user.id });
+  if (error) throw error;
+  if (!data) throw new ApiError(403, 'Community administrator required');
+  const recent = await Promise.all(data.recent.map(mapComplaint));
+  res.json({ data: { stats: data.stats, recent } });
+});
+
 function reviewComplaint(decision) {
   return asyncHandler(async (req, res, next) => {
     const { query } = await communityComplaints(req.user.id);
@@ -107,6 +115,7 @@ const getMyCommunity = asyncHandler(async (req, res, next) => {
 
 module.exports = {
   getAllComplaints,
+  getDashboard,
   approveComplaint,
   rejectComplaint,
   updateComplaintStatus,

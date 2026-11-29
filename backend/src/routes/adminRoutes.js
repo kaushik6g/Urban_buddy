@@ -2,6 +2,7 @@ const express = require('express');
 const { body } = require('express-validator');
 const {
   getAllComplaints,
+  getDashboard,
   approveComplaint,
   rejectComplaint,
   updateComplaintStatus,
@@ -62,6 +63,7 @@ router.delete('/invitations', require('../utils/asyncHandler')(async (req,res) =
   if (result.error) throw result.error;
   res.sendStatus(204);
 }));
+router.get('/dashboard', getDashboard);
 router.get('/complaints', getAllComplaints);
 router.get('/community', getMyCommunity);
 router.post('/community-code', (_req, res) => res.status(409).json({ message: 'Community codes are permanent.' }));
