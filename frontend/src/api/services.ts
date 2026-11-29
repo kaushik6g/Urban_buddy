@@ -38,7 +38,6 @@ export const complaintApi = {
 export const adminApi = {
   listComplaints: () => api.get('/admin/complaints'),
   getCommunity: () => api.get('/admin/community'),
-  createOrRefreshCommunityCode: (name?: string) => api.post('/admin/community-code', { name }),
   approveComplaint: (id: string) => api.put(`/admin/complaints/${id}/approve`),
   rejectComplaint: (id: string, note: string) => api.put(`/admin/complaints/${id}/reject`, { note }),
   updateStatus: (id: string, status: string, progressNote?: string) =>

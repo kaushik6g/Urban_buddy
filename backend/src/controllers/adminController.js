@@ -3,7 +3,6 @@ const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
 const { APPROVAL_POINTS } = require('../utils/points');
 const { mapComplaint } = require('./complaintController');
-const { generateUniqueCommunityCode } = require('../utils/community');
 
 const ADMIN_ALLOWED_STATUS = ['Approved', 'In Progress', 'Resolved', 'Rejected'];
 
@@ -106,80 +105,10 @@ const getMyCommunity = asyncHandler(async (req, res, next) => {
   });
 });
 
-const createOrRefreshCommunityCode = asyncHandler(async (req, res, next) => {
-  const requestedName = String(req.body.name || '').trim();
-
-  const { data: user, error: userError } = await supabase
-    .from('users')
-    .select('id, community_id, name')
-    .eq('id', req.user.id)
-    .single();
-
-  if (userError) {
-    return next(new ApiError(500, userError.message));
-  }
-
-  const newCode = await generateUniqueCommunityCode();
-
-  if (!user.community_id) {
-    const { data: createdCommunity, error: createError } = await supabase
-      .from('communities')
-      .insert({
-        name: requestedName || `${user.name}'s Community`,
-        code: newCode,
-        created_by: user.id,
-      })
-      .select('id, name, code, created_at')
-      .single();
-
-    if (createError) {
-      return next(new ApiError(500, createError.message));
-    }
-
-    const { error: userUpdateError } = await supabase
-      .from('users')
-      .update({ community_id: createdCommunity.id })
-      .eq('id', user.id);
-
-    if (userUpdateError) {
-      return next(new ApiError(500, userUpdateError.message));
-    }
-
-    return res.status(201).json({
-      success: true,
-      message: 'Community code created successfully',
-      data: createdCommunity,
-    });
-  }
-
-  const updates = { code: newCode };
-  if (requestedName) {
-    updates.name = requestedName;
-  }
-
-  const { data: updatedCommunity, error: updateError } = await supabase
-    .from('communities')
-    .update(updates)
-    .eq('id', user.community_id)
-    .select('id, name, code, created_at')
-    .single();
-
-  if (updateError) {
-    return next(new ApiError(500, updateError.message));
-  }
-
-  return res.status(200).json({
-    success: true,
-    message: 'Community code regenerated',
-    data: updatedCommunity,
-  });
-});
-
 module.exports = {
   getAllComplaints,
   approveComplaint,
   rejectComplaint,
   updateComplaintStatus,
   getMyCommunity,
-  createOrRefreshCommunityCode,
 };
