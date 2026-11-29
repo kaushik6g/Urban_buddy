@@ -13,15 +13,17 @@ const getProfile = asyncHandler(async (req, res, next) => {
     return next(new ApiError(500, userError.message));
   }
 
-  const { data: activity, error: activityError } = await supabase
-    .from('complaints')
-    .select('id, title, status, admin_note, progress_note, created_at')
-    .eq('created_by', req.user.id)
-    .order('created_at', { ascending: false })
-    .limit(10);
+  let activity;
+  if (req.query.view !== 'account') {
+    const { data, error } = await supabase
+      .from('complaints')
+      .select('id, title, status, admin_note, progress_note, created_at')
+      .eq('created_by', req.user.id)
+      .order('created_at', { ascending: false })
+      .limit(10);
 
-  if (activityError) {
-    return next(new ApiError(500, activityError.message));
+    if (error) return next(new ApiError(500, error.message));
+    activity = data;
   }
 
   return res.status(200).json({
@@ -43,7 +45,7 @@ const getProfile = asyncHandler(async (req, res, next) => {
           : null,
         createdAt: user.created_at,
       },
-      activity: activity.map((item) => ({
+      activity: activity?.map((item) => ({
         id: item.id,
         title: item.title,
         status: item.status,
