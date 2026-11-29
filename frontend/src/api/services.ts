@@ -16,7 +16,7 @@ export const authApi = {
 
 export const userApi = {
   profile: () => api.get('/users/profile', { params: { view: 'account' } }),
-  leaderboard: () => api.get('/api/leaderboard', { baseURL: '/' }),
+  leaderboard: () => api.get('/users/leaderboard'),
   joinCommunity: (code: string, confirmChange: boolean) => api.post('/users/join-community', { code, confirmChange }),
 };
 

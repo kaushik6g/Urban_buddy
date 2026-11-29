@@ -110,6 +110,7 @@ const getLeaderboard = asyncHandler(async (req, res, next) => {
       .eq('role', 'user')
       .eq('community_id', viewer.community_id)
       .order('points', { ascending: false })
+      .order('created_at')
       .order('id')
       .range(offset, offset + pageSize - 1);
 
