@@ -1,0 +1,42 @@
+-- Run after all migrations in an isolated database. No fixture survives.
+begin;
+do $$
+declare
+  a jsonb := public.register_community_admin('Admin A','a@example.invalid','fixture','A','TESTA');
+  b jsonb := public.register_community_admin('Admin B','b@example.invalid','fixture','B','TESTB');
+  member uuid;
+  report uuid;
+  row_count integer;
+  summary jsonb;
+begin
+  begin
+    perform public.register_community_admin('Duplicate','retry@example.invalid','fixture','A2','TESTA');
+    raise exception 'duplicate code accepted';
+  exception when unique_violation then null;
+  end;
+  assert not exists(select 1 from public.users where email='retry@example.invalid');
+  insert into public.users(name,email,password,community_id)
+    values('Member','member@example.invalid','fixture',(a->>'community_id')::uuid) returning id into member;
+  insert into public.complaints(title,description,category,latitude,longitude,created_by)
+    select 'Report ' || n,'Test description','Other',0,0,member from generate_series(1,10) n;
+  select id into strict report from public.complaints where created_by=member and title='Report 1';
+  summary := public.community_dashboard((a->>'id')::uuid);
+  assert (summary->'stats'->>'total')::integer=10;
+  assert jsonb_array_length(summary->'recent')=8;
+  update public.users set community_id=null where id=member;
+  assert public.switch_community(member,(b->>'community_id')::uuid,false)='updated';
+  assert (public.community_dashboard((b->>'id')::uuid)->'stats'->>'total')::integer=0;
+  select count(*) into row_count from public.review_community_complaint((b->>'id')::uuid,report,'Pending','Approved','');
+  assert row_count=0;
+  perform public.review_community_complaint((a->>'id')::uuid,report,'Pending','Approved','');
+  perform public.review_community_complaint((a->>'id')::uuid,report,'Approved','Resolved','Done');
+  assert (select points=50 from public.users where id=member);
+  assert public.switch_community(member,(a->>'community_id')::uuid,false)='confirmation_required';
+  assert (select count(*)=10 from public.complaints where created_by=member);
+  assert public.switch_community(member,(a->>'community_id')::uuid,true)='updated';
+  assert (select points=0 from public.users where id=member);
+  assert (select count(*)=10 from public.deleted_complaints where created_by=member);
+  assert exists(select 1 from public.complaint_updates where complaint_id=report and status='Deleted' and points_change=-50);
+end;
+$$;
+rollback;

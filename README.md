@@ -22,7 +22,7 @@ Approval awards **15 points**. Resolving an approved report adds **35**, bringin
 | Database | PostgreSQL on Supabase | Communities, accounts, complaints, review history, and rewards |
 | Photos | Supabase Storage on Vercel by default | Private complaint photos served through signed links |
 
-The frontend and API deploy as separate Vercel projects. In production, the browser sends application requests through the frontend’s `/backend-api` rewrite. A separate server-side function serves the community leaderboard. Local development uses the Express API directly.
+The frontend and API deploy as separate Vercel projects. In production, the browser sends application requests through the frontend’s `/backend-api` rewrite. The API also serves the community leaderboard. Local development uses the Express API directly.
 
 ## Run locally
 
@@ -42,6 +42,18 @@ Create a Supabase project and run the following files in its SQL Editor, in the 
 | 6 | [revoke rejected points](backend/supabase/20261122_revoke_rejected_points.sql) | Reverse rewards on rejection |
 | 7 | [complaint identity views](backend/supabase/20261122_complaint_identity_views.sql) | Restricted reporter and deletion lookups |
 | 8 | [scope complaint reviews](backend/supabase/20261122_scope_complaint_reviews.sql) | Check community membership during review writes |
+| 9 | [20261123_community_invites.sql](backend/supabase/20261123_community_invites.sql) | Community invitations |
+| 10 | [20261124_password_recovery.sql](backend/supabase/20261124_password_recovery.sql) | Password recovery |
+| 11 | [20261125_recovery_codes.sql](backend/supabase/20261125_recovery_codes.sql) | Single-use recovery codes |
+| 12 | [20261126_login_attempt_limits.sql](backend/supabase/20261126_login_attempt_limits.sql) | Shared login attempt limits |
+| 13 | [20261127_unique_active_complaints.sql](backend/supabase/20261127_unique_active_complaints.sql) | Concurrent duplicate prevention |
+| 14 | [20261128_exact_active_complaints.sql](backend/supabase/20261128_exact_active_complaints.sql) | Exact duplicate matching |
+| 15 | [20261130_complaint_ownership.sql](backend/supabase/20261130_complaint_ownership.sql) | Capture complaint ownership and archive transfers |
+| 16 | [20261130_dashboard.sql](backend/supabase/20261130_dashboard.sql) | Dashboard counts and thumbnails |
+| 17 | [20261130_register_admin.sql](backend/supabase/20261130_register_admin.sql) | Atomic administrator signup |
+
+For an existing installation, apply only outstanding migrations before deploying the matching API. Historical complaints lack membership history. The ownership migration leaves them in the reporter's profile and excludes them from admin queues until an operator verifies their original community. List the outstanding rows with `select id, created_at from public.complaints where community_id is null`. Assign verified IDs individually using independent records. Current membership alone cannot establish historical ownership.
+
 
 ### 2. Start the API
 
@@ -82,8 +94,8 @@ Register an **Admin** and copy the community invite code. In a second browser pr
 ## Deployment
 
 - **API project** — Set the Vercel root directory to `backend`. Configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, and the deployed frontend origin in `CLIENT_URL`.
-- **Frontend project** — Set the root directory to `frontend`, use the Vite preset, build with `npm run build`, and publish `dist`. Set `URBANBUDDY_SUPABASE_SECRET` as a server-side environment variable for the leaderboard function.
-- **Deploying a fork** — Update the API destination in [vercel.json](frontend/vercel.json) and the API and Supabase URLs in [leaderboard.js](frontend/api/leaderboard.js) to point to your deployments.
+- **Frontend project** — Set the root directory to `frontend`, use the Vite preset, build with `npm run build`, and publish `dist`.
+- **Deploying a fork** — Update the API destination in [vercel.json](frontend/vercel.json) to point to your backend.
 - **Photo storage** — Local uploads use the backend’s uploads directory. On Vercel, the API creates the private `urbanbuddy-complaint-photos` bucket on first upload if needed. Optional Cloudinary configuration takes precedence. [Storage implementation](backend/src/services/storageService.js)
 
 ## Working in the repository
@@ -91,7 +103,6 @@ Register an **Admin** and copy the community invite code. In a second browser pr
 | Directory | Contents |
 | --- | --- |
 | [frontend/src](frontend/src) | Pages, shared components, authentication state, and API client |
-| [frontend/api](frontend/api) | Server-side Vercel functions for the frontend project |
 | [backend/src](backend/src) | Express routes, controllers, middleware, and services |
 | [backend/supabase](backend/supabase) | Base schema and ordered SQL migrations |
 
