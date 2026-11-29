@@ -60,6 +60,12 @@ const ReportIssuePage = () => {
       formData.append('address', address);
       images.forEach((file) => formData.append('images', file));
 
+      // Include multipart headers and text so a valid selection fits the host limit.
+      const bytes = (await new Response(formData).blob()).size;
+      if (bytes > 4_000_000) {
+        setError('This report exceeds 4 MB in total. Remove a photo or choose smaller images.');
+        return;
+      }
       const response = await complaintApi.create(formData);
       window.dispatchEvent(new Event('complaint-created'));
       form.reset();
@@ -170,7 +176,7 @@ const ReportIssuePage = () => {
                 onChange={(e) => replaceImages(e.target.files)}
               />
             </label>
-            <p className="mt-1 text-xs text-muted">Allowed formats: JPG, JPEG, PNG (max 5MB each, up to 8 files)</p>
+            <p className="mt-1 text-xs text-muted">Allowed formats: JPG, JPEG, PNG (up to 8 photos, 4 MB total including report text)</p>
             {!!images.length && (
               <p className="mt-1 text-xs font-medium text-leaf">{images.length} photo(s) selected</p>
             )}

@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
@@ -52,32 +53,40 @@ const createComplaint = asyncHandler(async (req, res, next) => {
   }
 
   const rollbackUploads = [];
-  const imageUrls = await uploadImages(filesFromField, rollbackUploads);
-  const primaryImageUrl = imageUrls[0] || '';
+  const reportId = randomUUID();
+  let imageUrls;
+  try {
+    imageUrls = await uploadImages(filesFromField, rollbackUploads);
+  } catch (error) {
+    await Promise.allSettled(rollbackUploads.map(remove => remove()));
+    await Promise.allSettled(filesFromField.map(file => fs.unlink(file.path)));
+    throw error;
+  }
 
-  const { data, error } = await supabase
-    .from('complaints')
-    .insert({
-      title,
-      description,
-      image_url: primaryImageUrl,
-      image_urls: imageUrls,
-      category,
-      latitude: Number(latitude),
-      longitude: Number(longitude),
-      address: address || '',
-      created_by: req.user.id,
-      status: 'Pending',
-    })
-    .select('*')
-    .single();
-
-  if (error) {
-    if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
+  const record = {
+    id: reportId, title, description, category,
+    image_url: imageUrls[0] || '', image_urls: imageUrls,
+    latitude: Number(latitude), longitude: Number(longitude),
+    address: address || '', created_by: req.user.id, status: 'Pending',
+  };
+  let data;
+  try {
+    const inserted = await supabase.from('complaints').insert(record).select('*').single();
+    if (inserted.error) throw inserted.error;
+    data = inserted.data;
+  } catch (error) {
+    // An interrupted response can follow a successful commit. Keep media if the
+    // database cannot confirm the outcome.
+    const check = await supabase.from('complaints').select('*').eq('id', reportId).maybeSingle();
+    if (check.error) throw error;
+    if (!check.data) {
       await Promise.allSettled(rollbackUploads.map(remove => remove()));
-      return next(new ApiError(409, duplicateMessage));
+      if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
+        return next(new ApiError(409, duplicateMessage));
+      }
+      throw error;
     }
-    return next(new ApiError(500, error.message));
+    data = check.data;
   }
 
   return res.status(201).json({
