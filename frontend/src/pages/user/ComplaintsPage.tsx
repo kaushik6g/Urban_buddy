@@ -19,29 +19,21 @@ const ComplaintsPage = () => {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  const load = async (targetPage = page) => {
-    setLoading(true);
-    try {
-      const response = await complaintApi.list({
-        page: targetPage,
-        limit: 6,
-        category: category || undefined,
-        status: status || undefined,
-      });
-      setItems(response.data.data);
-      setTotalPages(response.data.pagination.totalPages || 1);
-      setPage(targetPage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    load(1).catch(() => {
-      setItems([]);
-      setLoading(false);
-    });
-  }, [category, status]);
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    complaintApi.list({ page, limit: 6, category: category || undefined, status: status || undefined })
+      .then(({ data }) => {
+        if (!active) return;
+        setItems(data.data);
+        setTotalPages(data.pagination.totalPages || 1);
+      })
+      .catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [category, status, page]);
 
   return (
     <div className="space-y-4">
@@ -54,7 +46,7 @@ const ComplaintsPage = () => {
             className="rounded-md border border-line bg-white px-3 py-2 text-sm"
             aria-label="Filter by category"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => { setCategory(e.target.value); setPage(1); }}
           >
             {categories.map((item) => (
               <option key={item || 'all'} value={item}>
@@ -67,7 +59,7 @@ const ComplaintsPage = () => {
             className="rounded-md border border-line bg-white px-3 py-2 text-sm"
             aria-label="Filter by status"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
           >
             {statuses.map((item) => (
               <option key={item || 'all'} value={item}>
@@ -80,7 +72,7 @@ const ComplaintsPage = () => {
 
       {loading ? (
         <Card>Loading complaints...</Card>
-      ) : (
+      ) : failed ? <Card>Could not load complaints.</Card> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {items.map((item) => (
             <Card key={item.id}>
@@ -110,10 +102,10 @@ const ComplaintsPage = () => {
       )}
 
       <div className="flex gap-2">
-        <Button variant="ghost" onClick={() => load(Math.max(1, page - 1))} disabled={page === 1}>
+        <Button variant="ghost" onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1}>
           Previous
         </Button>
-        <Button variant="ghost" onClick={() => load(Math.min(totalPages, page + 1))} disabled={page >= totalPages}>
+        <Button variant="ghost" onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages}>
           Next
         </Button>
         <p className="ml-2 self-center text-xs text-muted">

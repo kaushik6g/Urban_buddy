@@ -84,11 +84,13 @@ const ProfilePage = () => {
   const [joinMessage, setJoinMessage] = useState('');
   const [joinError, setJoinError] = useState('');
 
+  const [profileError, setProfileError] = useState(false);
   const loadProfile = () => {
+    setProfileError(false);
     userApi
       .profile()
       .then((response) => setProfile(response.data.data))
-      .catch(() => setProfile(null));
+      .catch(() => setProfileError(true));
   };
 
   useEffect(() => {
@@ -118,6 +120,7 @@ const ProfilePage = () => {
       setConfirmed(false);
       loadProfile();
       loadDetails();
+      loadDeleted();
     } catch (err: any) {
       setJoinError(err?.response?.data?.message || 'Could not join community');
     } finally {
@@ -125,6 +128,11 @@ const ProfilePage = () => {
     }
   };
 
+  if (profileError) return (
+    <Card><p role="alert">Could not load your profile.</p>
+      <button type="button" onClick={loadProfile}>Retry</button>
+    </Card>
+  );
   if (!profile) {
     return <Card>Loading profile...</Card>;
   }
