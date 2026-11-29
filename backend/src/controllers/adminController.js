@@ -12,7 +12,7 @@ async function communityComplaints(adminId) {
   if (error) throw error;
   if (!admin?.community_id) throw new ApiError(403, 'Community administrator required');
   return { query: supabase.from('complaints').select('*, users!inner(name,email,community_id)')
-    .eq('users.community_id', admin.community_id) };
+    .eq('community_id', admin.community_id) };
 }
 
 const getAllComplaints = asyncHandler(async (req, res, next) => {
