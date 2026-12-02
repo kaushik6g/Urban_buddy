@@ -38,3 +38,4 @@ jobs:
           for file in "${migrations[@]}" backend/tests/*.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$file"
           done
+          bash backend/tests/report_commit_race.sh
