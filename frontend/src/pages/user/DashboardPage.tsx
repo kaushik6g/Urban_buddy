@@ -1,5 +1,5 @@
 import ComplaintUpdates from '../../components/ui/ComplaintUpdates';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { complaintApi, userApi } from '../../api/services';
 import Card from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
@@ -9,6 +9,7 @@ import type { Complaint } from '../../types';
 const DashboardPage = () => {
   const { user } = useAuth();
   const [myComplaints, setMyComplaints] = useState<Pick<Complaint, 'id' | 'title' | 'status' | 'category' | 'createdAt' | 'rejectNote' | 'progressNote'>[]>([]);
+  const [stats, setStats] = useState<Record<string, number> | null>(null);
   const [points, setPoints] = useState(user?.points || 0);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
 
@@ -25,9 +26,10 @@ const DashboardPage = () => {
       requestInProgress = true;
       setRefreshId(id => id + 1);
       userApi.profile().then(({ data }) => { if (active) setPoints(data.data.user.points); }).catch(() => {});
-      complaintApi.mySummary().then(({ data }) => {
+      complaintApi.dashboard().then(({ data }) => {
         if (active) {
-          setMyComplaints(data.data);
+          setMyComplaints(data.data.recent);
+          setStats(data.data.counts);
           setComplaintError(false);
         }
       }).catch(() => {
@@ -57,13 +59,6 @@ const DashboardPage = () => {
     };
   }, [user?.id]);
 
-  const stats = useMemo(() => {
-    const total = myComplaints.length;
-    const resolved = myComplaints.filter((c) => c.status === 'Resolved').length;
-    const inProgress = myComplaints.filter((c) => c.status === 'In Progress').length;
-    return { total, resolved, inProgress };
-  }, [myComplaints]);
-
   return (
     <div className="space-y-5">
       <section className="pb-1">
@@ -77,18 +72,18 @@ const DashboardPage = () => {
         </div>
         <div>
           <p className="text-sm text-muted">Total Complaints</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{complaintsLoading ? '—' : stats.total}</p>
+          <p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.total ?? '—'}</p>
         </div>
         {['Approved', 'Rejected'].map((status) => (
-          <div key={status}><p className="text-sm text-muted">{status}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{complaintsLoading ? '—' : myComplaints.filter((item) => item.status === status).length}</p></div>
+          <div key={status}><p className="text-sm text-muted">{status}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.[status] ?? '—'}</p></div>
         ))}
         <div>
           <p className="text-sm text-muted">In Progress</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{complaintsLoading ? '—' : stats.inProgress}</p>
+          <p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.inProgress ?? '—'}</p>
         </div>
         <div>
           <p className="text-sm text-muted">Resolved</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{complaintsLoading ? '—' : stats.resolved}</p>
+          <p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.resolved ?? '—'}</p>
         </div>
       </section>
 
@@ -98,7 +93,7 @@ const DashboardPage = () => {
         <Card>
           <h3 className="text-lg font-semibold tracking-tight text-ink">Recent Complaints</h3>
           <div className="mt-4 space-y-3">
-            {myComplaints.slice(0, 5).map((complaint) => (
+            {myComplaints.map((complaint) => (
               <div key={complaint.id} className="border-t border-line py-3">
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <p className="font-semibold text-ink">{complaint.title}</p>
