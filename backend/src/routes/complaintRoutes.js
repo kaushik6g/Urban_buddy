@@ -40,6 +40,7 @@ router.post(
   protect,
   parseReport,
   [
+    body('communityId').isUUID().withMessage('Refresh the report page to confirm your community.'),
     body('title').isString().bail().custom(value => [...value.trim()].length >= 5).withMessage('Title must be at least 5 characters'),
     body('description')
       .trim()

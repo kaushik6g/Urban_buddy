@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
-const { uploadImages, signedPhoto } = require('../services/storageService');
+const { uploadImages, signedPhoto, cleanArchivedPhotos } = require('../services/storageService');
 
 const PUBLIC_STATUSES = ['Approved', 'In Progress', 'Resolved'];
 
@@ -64,7 +64,7 @@ const createComplaint = asyncHandler(async (req, res, next) => {
   }
 
   const record = {
-    id: reportId, title, description, category,
+    id: reportId, community_id: req.body.communityId, title, description, category,
     image_url: imageUrls[0] || '', image_urls: imageUrls,
     latitude: Number(latitude), longitude: Number(longitude),
     address: address || '', created_by: req.user.id, status: 'Pending',
@@ -77,8 +77,9 @@ const createComplaint = asyncHandler(async (req, res, next) => {
   } catch (error) {
     // Constraint errors confirm rollback. A transport failure says nothing
     // about commit order, so let the database serialize recovery with insertion.
-    if (error.code === 'UB001' || /^23[0-9A-Z]{3}$/.test(error.code || '')) {
+    if (['UB001', 'UB002', 'UB003'].includes(error.code) || /^23[0-9A-Z]{3}$/.test(error.code || '')) {
       await Promise.allSettled(rollbackUploads.map(remove => remove()));
+      if (error.code === 'UB003') return next(new ApiError(409, 'Your community changed. Reload the report page to confirm where to submit.'));
       if (error.code === 'UB001') return next(new ApiError(409, 'Join a community before submitting a report.'));
       if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
         return next(new ApiError(409, duplicateMessage));
@@ -160,6 +161,11 @@ const getPublicComplaints = asyncHandler(async (req, res, next) => {
 });
 
 const getMyComplaints = asyncHandler(async (req, res, next) => {
+  if (req.query.view === 'dashboard') {
+    const { data, error } = await supabase.rpc('member_report_summary', { p_member: req.user.id });
+    if (error) return next(new ApiError(500, 'Could not load dashboard counts'));
+    return res.json({ success: true, data });
+  }
   const summary = req.query.view === 'summary';
   const columns = summary ? 'id,title,status,category,created_at,admin_note,progress_note' : '*';
   const { data, error } = await supabase
@@ -200,6 +206,7 @@ const deleteComplaint = asyncHandler(async (req, res, next) => {
   if (error) return next(new ApiError(500, 'Could not delete complaint'));
   if (!data) return next(new ApiError(404, 'Complaint not found'));
 
+  await cleanArchivedPhotos().catch(error => console.error('Photo cleanup deferred', error.message));
   return res.status(204).end();
 });
 

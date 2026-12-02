@@ -1,6 +1,6 @@
 import PasswordField from '../../components/ui/PasswordField';
 import api from '../../api/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { userApi } from '../../api/services';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
@@ -48,13 +48,24 @@ const AdminUsersPage = () => {
       setNotice('Invitation revoked.');
     } catch { setNotice('Could not revoke the invitation.'); }
   };
+  const [memberState, setMemberState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const request = useRef(0);
   const load = () => {
+    const id = ++request.current;
+    setMemberState('loading');
     userApi
       .leaderboard()
-      .then((response) => setLeaderboard(response.data.data))
-      .catch(() => setLeaderboard([]));
+      .then((response) => {
+        if (id !== request.current) return;
+        setLeaderboard(response.data.data);
+        setMemberState('ready');
+      })
+      .catch(() => { if (id === request.current) setMemberState('error'); });
   };
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    return () => { request.current++; };
+  }, []);
   const manage = async (action: 'add' | 'remove', id?: string) => {
     if (action === 'remove' && !window.confirm('Remove this user from the community?')) return;
     try {
@@ -97,9 +108,12 @@ const AdminUsersPage = () => {
           </div>}
         </div>)}
       </section>}
+      {memberState === 'loading' && <p role="status">Loading community users…</p>}
+      {memberState === 'error' && <div role="alert">Could not refresh community users.{' '}
+        <Button variant="ghost" onClick={load}>Retry</Button></div>}
       {leaderboard.map(member => <div key={member.id} className="border-t border-line py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="font-medium">{member.name}</p><p className="text-sm text-muted">Joined {new Date(member.joinedAt).toLocaleDateString()}</p></div>
+        <div><p className="font-medium">{member.name}</p><p className="text-sm text-muted">Account created {new Date(member.joinedAt).toLocaleDateString()}</p></div>
         <Button variant="ghost" disabled={issuing} aria-expanded={resetMember?.id === member.id} onClick={() => selectMember(resetMember?.id === member.id ? null : member)}>Generate reset code</Button>
         <Button variant="ghost" className="text-red-800" onClick={() => manage('remove', member.id)}>Remove</Button>
         </div>
@@ -125,7 +139,7 @@ const AdminUsersPage = () => {
               <th className="py-3">Rank</th>
               <th className="py-3">Name</th>
               <th className="py-3">Points</th>
-              <th className="py-3">Joined</th>
+              <th className="py-3">Account created</th>
             </tr>
           </thead>
           <tbody>
@@ -139,7 +153,7 @@ const AdminUsersPage = () => {
             ))}
           </tbody>
         </table>
-        {!leaderboard.length && <p className="py-4 text-sm text-muted">No users found.</p>}
+        {memberState === 'ready' && !leaderboard.length && <p className="py-4 text-sm text-muted">No users found.</p>}
       </div>
     </Card></div>
   );

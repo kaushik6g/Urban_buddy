@@ -29,6 +29,15 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(uploadsDir));
 
+app.get('/api/maintenance/photo-cleanup', require('./utils/asyncHandler')(async (req, res) => {
+  if (!process.env.CRON_SECRET || req.get('authorization') !== 'Bearer ' + process.env.CRON_SECRET) {
+    return res.sendStatus(401);
+  }
+  const { cleanArchivedPhotos } = require('./services/storageService');
+  const processed = await cleanArchivedPhotos();
+  return res.json({ processed });
+}));
+
 app.get('/api/health', (_req, res) => {
   res.status(200).json({ success: true, message: 'UrbanBuddy API is healthy' });
 });

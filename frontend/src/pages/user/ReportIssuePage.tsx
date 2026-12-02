@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { complaintApi } from '../../api/services';
+import { useEffect, useRef, useState } from 'react';
+import { complaintApi, userApi } from '../../api/services';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import { Input, TextArea } from '../../components/ui/Input';
@@ -7,6 +7,18 @@ import { Input, TextArea } from '../../components/ui/Input';
 const categories = ['Pothole', 'Garbage', 'Streetlight', 'Water Leakage', 'Road Damage', 'Other'];
 
 const ReportIssuePage = () => {
+  const [community, setCommunity] = useState<{ id: string; name: string } | null>(null);
+  const [communityMessage, setCommunityMessage] = useState('Loading your community…');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    userApi.profile().then(({ data }) => {
+      if (!active) return;
+      setCommunity(data.data.user.community);
+      setCommunityMessage('Join a community in Profile to submit a report.');
+    }).catch(() => { if (active) setCommunityMessage('Could not load your community.'); });
+    return () => { active = false; };
+  }, [attempt]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState(categories[0]);
@@ -44,7 +56,7 @@ const ReportIssuePage = () => {
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting.current) return;
+    if (!community || submitting.current) return;
     submitting.current = true;
     setError('');
     const form = event.currentTarget as HTMLFormElement;
@@ -52,6 +64,7 @@ const ReportIssuePage = () => {
 
     try {
       const formData = new FormData();
+      formData.append('communityId', community.id);
       formData.append('title', title);
       formData.append('description', description);
       formData.append('category', category);
@@ -89,8 +102,9 @@ const ReportIssuePage = () => {
   return (
     <Card>
       <h2 className="text-3xl font-semibold tracking-tight text-ink">Report an issue</h2>
-      <p className="mt-1 text-sm text-muted">Your community administrator will review this report.</p>
+      <p className="mt-1 text-sm text-muted">{community ? `Submitting to ${community.name}` : communityMessage}</p>
 
+      {!community && <Button variant="ghost" onClick={() => setAttempt(n => n + 1)}>Refresh community</Button>}
       <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <label className="field-label">
           Issue title
@@ -207,7 +221,7 @@ const ReportIssuePage = () => {
 
         {error && <p className="text-sm text-rose-600">{error}</p>}
 
-        <Button className="min-w-44" disabled={loading} type="submit">
+        <Button className="min-w-44" disabled={loading || !community} type="submit">
           {loading ? 'Submitting...' : 'Submit Complaint'}
         </Button>
       </form>

@@ -1,3 +1,4 @@
+const { cleanArchivedPhotos } = require('../services/storageService');
 const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
@@ -88,6 +89,9 @@ const joinCommunity = asyncHandler(async (req, res, next) => {
     return next(new ApiError(409, 'Confirm deletion of your previous complaints to change communities'));
   }
 
+  if (outcome === 'updated') {
+    await cleanArchivedPhotos().catch(error => console.error('Photo cleanup deferred', error.message));
+  }
   return res.status(200).json({
     success: true,
     message: `Joined community ${community.name}`,
