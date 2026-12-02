@@ -1,16 +1,24 @@
 {
-  "rewrites": [
+  "routes": [
     {
-      "source": "/backend-api/:path*",
-      "destination": "https://urban-buddy-api.vercel.app/api/:path*"
+      "src": "/backend-api/(.*)",
+      "dest": "https://urban-buddy-api.vercel.app/api/$1"
     },
     {
-      "source": "/uploads/:path*",
-      "destination": "https://urban-buddy-api.vercel.app/uploads/:path*"
+      "src": "/uploads/(.*)",
+      "dest": "https://urban-buddy-api.vercel.app/uploads/$1"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(?:login|forgot-password|reset-password|register|account/security|dashboard|report|complaints|updates|profile|admin(?:/users|/review|/progress)?|home)?/?",
+      "dest": "/index.html"
+    },
+    {
+      "src": "/(.*)",
+      "status": 404,
+      "dest": "/index.html"
     }
   ]
 }
