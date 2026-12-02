@@ -75,18 +75,28 @@ const createComplaint = asyncHandler(async (req, res, next) => {
     if (inserted.error) throw inserted.error;
     data = inserted.data;
   } catch (error) {
-    // An interrupted response can follow a successful commit. Keep media if the
-    // database cannot confirm the outcome.
-    const check = await supabase.from('complaints').select('*').eq('id', reportId).maybeSingle();
-    if (check.error) throw error;
-    if (!check.data) {
+    // Constraint errors confirm rollback. A transport failure says nothing
+    // about commit order, so let the database serialize recovery with insertion.
+    if (error.code === 'UB001' || /^23[0-9A-Z]{3}$/.test(error.code || '')) {
       await Promise.allSettled(rollbackUploads.map(remove => remove()));
+      if (error.code === 'UB001') return next(new ApiError(409, 'Join a community before submitting a report.'));
       if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
         return next(new ApiError(409, duplicateMessage));
       }
       throw error;
     }
-    data = check.data;
+    const outcome = await supabase.rpc('reconcile_report_write', { p_id: reportId });
+    if (outcome.error || typeof outcome.data !== 'boolean') {
+      console.error('Report write needs reconciliation', { reportId, imageUrls });
+      return next(new ApiError(503, 'Submission could not be confirmed. Check your reports before retrying.'));
+    }
+    if (!outcome.data) {
+      await Promise.allSettled(rollbackUploads.map(remove => remove()));
+      throw error;
+    }
+    const saved = await supabase.from('complaints').select('*').eq('id', reportId).single();
+    if (saved.error) throw saved.error;
+    data = saved.data;
   }
 
   return res.status(201).json({

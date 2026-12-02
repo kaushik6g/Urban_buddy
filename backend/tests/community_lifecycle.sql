@@ -7,6 +7,7 @@ declare
   member uuid;
   report uuid;
   report_b uuid;
+  delayed uuid := gen_random_uuid();
   row_count integer;
   summary jsonb;
 begin
@@ -21,6 +22,14 @@ begin
   insert into public.complaints(title,description,category,latitude,longitude,created_by)
     select 'Report ' || n,'Test description','Other',0,0,member from generate_series(1,10) n;
   select id into strict report from public.complaints where created_by=member and title='Report 1';
+  assert public.reconcile_report_write(report);
+  assert not public.reconcile_report_write(delayed);
+  begin
+    insert into public.complaints(id,title,description,category,latitude,longitude,created_by)
+      values(delayed,'Delayed write','Description','Other',0,0,member);
+    raise exception 'Cancelled insert committed';
+  exception when sqlstate 'UB002' then null;
+  end;
   summary := public.community_dashboard((a->>'id')::uuid);
   assert (summary->'stats'->>'total')::integer=10;
   assert jsonb_array_length(summary->'recent')=8;

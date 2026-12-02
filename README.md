@@ -52,6 +52,7 @@ Create a Supabase project and run the following files in its SQL Editor, in the 
 | 16 | [20261130_dashboard.sql](backend/supabase/20261130_dashboard.sql) | Dashboard counts and thumbnails |
 | 17 | [20261130_register_admin.sql](backend/supabase/20261130_register_admin.sql) | Atomic administrator signup |
 | 18 | [Community-scoped reports](backend/supabase/20261202_community_reports.sql) | Membership, transfers, duplicate checks and leaderboard scores |
+| 19 | [Upload reconciliation](backend/supabase/20261202_upload_reconciliation.sql) | Serialize uncertain inserts with photo cleanup |
 
 For an existing installation, apply only outstanding migrations before deploying the matching API. Historical complaints lack membership history. The ownership migration leaves them in the reporter's profile and excludes them from admin queues until an operator verifies their original community. List the outstanding rows with `select id, created_at from public.complaints where community_id is null`. Assign verified IDs individually using independent records. Current membership alone cannot establish historical ownership.
 
