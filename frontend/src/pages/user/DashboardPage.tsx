@@ -14,6 +14,7 @@ const DashboardPage = () => {
 
   const [leaderboardMessage, setLeaderboardMessage] = useState('Loading contributors…');
   const [complaintsLoading, setComplaintsLoading] = useState(true);
+  const [refreshId, setRefreshId] = useState(0);
   const [complaintError, setComplaintError] = useState(false);
 
   useEffect(() => {
@@ -22,6 +23,7 @@ const DashboardPage = () => {
     const refreshComplaints = () => {
       if (requestInProgress) return;
       requestInProgress = true;
+      setRefreshId(id => id + 1);
       userApi.profile().then(({ data }) => { if (active) setPoints(data.data.user.points); }).catch(() => {});
       complaintApi.mySummary().then(({ data }) => {
         if (active) {
@@ -90,7 +92,7 @@ const DashboardPage = () => {
         </div>
       </section>
 
-      <ComplaintUpdates />
+      <ComplaintUpdates key={user?.id} refreshId={refreshId} />
 
       <section className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
         <Card>

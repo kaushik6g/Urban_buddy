@@ -36,7 +36,16 @@ const sanitizeUser = (user) => ({
   createdAt: user.created_at,
 });
 
-/* ================= REGISTER ================= */
+function registered(res, data) {
+  const token = signToken(data);
+
+  return res.status(201).json({
+    success: true,
+    message: 'Account created successfully',
+    token,
+    user: sanitizeUser(data),
+  });
+}
 
 const register = asyncHandler(async (req, res, next) => {
   const { name, email, password, role = 'user', communityName, communityCode } = req.body;
@@ -68,6 +77,17 @@ const register = asyncHandler(async (req, res, next) => {
     if (result.error) throw result.error;
     if (!result.data) return next(new ApiError(410,'Invitation is unavailable. Ask your admin for a new link.'));
     return res.status(201).json({success:true});
+  }
+
+  if (role === 'admin') {
+    const code = communityCode?.trim().toUpperCase() || await generateUniqueCommunityCode();
+    const { data, error } = await supabase.rpc('register_community_admin', {
+      p_name: name, p_email: email.toLowerCase(), p_hash: hashedPassword,
+      p_community: communityName?.trim() || `${name}'s Community`, p_code: code,
+    });
+    if (error?.code === '23505') return next(new ApiError(409, 'Email or community code already in use.'));
+    if (error) throw error;
+    return registered(res, data);
   }
 
   let joinedCommunityId = null;
@@ -109,34 +129,6 @@ const register = asyncHandler(async (req, res, next) => {
     return next(new ApiError(500, error.message));
   }
 
-  if (role === 'admin') {
-    const code = communityCode?.trim().toUpperCase() || await generateUniqueCommunityCode();
-
-    const { data: newCommunity, error: communityCreateError } = await supabase
-      .from('communities')
-      .insert({
-        name: communityName?.trim() || `${name}'s Community`,
-        code,
-        created_by: insertedUser.id,
-      })
-      .select('id')
-      .single();
-
-    if (communityCreateError) {
-      await supabase.from('users').delete().eq('id', insertedUser.id).is('community_id', null);
-      return next(new ApiError(communityCreateError.code === '23505' ? 409 : 500, 'Could not create community. Choose another invite code.'));
-    }
-
-    const { error: userUpdateError } = await supabase
-      .from('users')
-      .update({ community_id: newCommunity.id })
-      .eq('id', insertedUser.id);
-
-    if (userUpdateError) {
-      return next(new ApiError(500, userUpdateError.message));
-    }
-  }
-
   const { data, error: userFetchError } = await supabase
     .from('users')
     .select('id, name, email, role, points, created_at, community_id, communities!users_community_id_fkey(id, name, code)')
@@ -147,14 +139,7 @@ const register = asyncHandler(async (req, res, next) => {
     return next(new ApiError(500, userFetchError.message));
   }
 
-  const token = signToken(data);
-
-  return res.status(201).json({
-    success: true,
-    message: 'Account created successfully',
-    token,
-    user: sanitizeUser(data),
-  });
+  return registered(res, data);
 });
 
 const { createHmac, randomUUID } = require('node:crypto');

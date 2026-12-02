@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
@@ -52,32 +53,50 @@ const createComplaint = asyncHandler(async (req, res, next) => {
   }
 
   const rollbackUploads = [];
-  const imageUrls = await uploadImages(filesFromField, rollbackUploads);
-  const primaryImageUrl = imageUrls[0] || '';
+  const reportId = randomUUID();
+  let imageUrls;
+  try {
+    imageUrls = await uploadImages(filesFromField, rollbackUploads);
+  } catch (error) {
+    await Promise.allSettled(rollbackUploads.map(remove => remove()));
+    await Promise.allSettled(filesFromField.map(file => fs.unlink(file.path)));
+    throw error;
+  }
 
-  const { data, error } = await supabase
-    .from('complaints')
-    .insert({
-      title,
-      description,
-      image_url: primaryImageUrl,
-      image_urls: imageUrls,
-      category,
-      latitude: Number(latitude),
-      longitude: Number(longitude),
-      address: address || '',
-      created_by: req.user.id,
-      status: 'Pending',
-    })
-    .select('*')
-    .single();
-
-  if (error) {
-    if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
+  const record = {
+    id: reportId, title, description, category,
+    image_url: imageUrls[0] || '', image_urls: imageUrls,
+    latitude: Number(latitude), longitude: Number(longitude),
+    address: address || '', created_by: req.user.id, status: 'Pending',
+  };
+  let data;
+  try {
+    const inserted = await supabase.from('complaints').insert(record).select('*').single();
+    if (inserted.error) throw inserted.error;
+    data = inserted.data;
+  } catch (error) {
+    // Constraint errors confirm rollback. A transport failure says nothing
+    // about commit order, so let the database serialize recovery with insertion.
+    if (error.code === 'UB001' || /^23[0-9A-Z]{3}$/.test(error.code || '')) {
       await Promise.allSettled(rollbackUploads.map(remove => remove()));
-      return next(new ApiError(409, duplicateMessage));
+      if (error.code === 'UB001') return next(new ApiError(409, 'Join a community before submitting a report.'));
+      if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
+        return next(new ApiError(409, duplicateMessage));
+      }
+      throw error;
     }
-    return next(new ApiError(500, error.message));
+    const outcome = await supabase.rpc('reconcile_report_write', { p_id: reportId });
+    if (outcome.error || typeof outcome.data !== 'boolean') {
+      console.error('Report write needs reconciliation', { reportId, imageUrls });
+      return next(new ApiError(503, 'Submission could not be confirmed. Check your reports before retrying.'));
+    }
+    if (!outcome.data) {
+      await Promise.allSettled(rollbackUploads.map(remove => remove()));
+      throw error;
+    }
+    const saved = await supabase.from('complaints').select('*').eq('id', reportId).single();
+    if (saved.error) throw saved.error;
+    data = saved.data;
   }
 
   return res.status(201).json({

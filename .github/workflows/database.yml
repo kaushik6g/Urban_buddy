@@ -1,0 +1,41 @@
+name: Database regression tests
+on:
+  pull_request:
+    paths:
+      - 'backend/supabase/**'
+      - 'backend/tests/**'
+      - 'README.md'
+      - '.github/workflows/database.yml'
+permissions:
+  contents: read
+jobs:
+  fresh-install:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-fixture
+        ports:
+          - '55432:5432'
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '55432'
+      PGUSER: postgres
+      PGPASSWORD: local-fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the documented migrations and run SQL fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+          mapfile -t migrations < <(grep -oE '\(backend/supabase/[^)]+\.sql\)' README.md | tr -d '()')
+          diff <(printf '%s\n' "${migrations[@]}" | sort) <(printf '%s\n' backend/supabase/*.sql | sort)
+          for file in "${migrations[@]}" backend/tests/*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          bash backend/tests/report_commit_race.sh

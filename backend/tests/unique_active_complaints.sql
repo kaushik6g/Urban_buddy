@@ -4,12 +4,14 @@ do $$
 declare
   reporter uuid := gen_random_uuid();
   other_user uuid := gen_random_uuid();
+  community uuid;
   first_report uuid;
   violated text;
 begin
-  insert into public.users(id,email,name,password) values
-    (reporter, reporter::text || '@example.invalid','Duplicate test','unused'),
-    (other_user, other_user::text || '@example.invalid','Other reporter','unused');
+  insert into public.communities(name,code) values('Test',reporter::text) returning id into community;
+  insert into public.users(id,email,name,password,community_id) values
+    (reporter, reporter::text || '@example.invalid','Duplicate test','unused',community),
+    (other_user, other_user::text || '@example.invalid','Other reporter','unused',community);
   insert into public.complaints(title,description,category,latitude,longitude,created_by)
     values ('Broken streetlight','Fixture for duplicate check','Streetlight',12.123451,80,reporter)
     returning id into first_report;

@@ -15,8 +15,8 @@ export const authApi = {
 };
 
 export const userApi = {
-  profile: () => api.get('/users/profile'),
-  leaderboard: () => api.get('/api/leaderboard', { baseURL: '/' }),
+  profile: () => api.get('/users/profile', { params: { view: 'account' } }),
+  leaderboard: () => api.get('/users/leaderboard'),
   joinCommunity: (code: string, confirmChange: boolean) => api.post('/users/join-community', { code, confirmChange }),
 };
 
@@ -36,9 +36,9 @@ export const complaintApi = {
 };
 
 export const adminApi = {
+  dashboard: () => api.get('/admin/dashboard'),
   listComplaints: () => api.get('/admin/complaints'),
   getCommunity: () => api.get('/admin/community'),
-  createOrRefreshCommunityCode: (name?: string) => api.post('/admin/community-code', { name }),
   approveComplaint: (id: string) => api.put(`/admin/complaints/${id}/approve`),
   rejectComplaint: (id: string, note: string) => api.put(`/admin/complaints/${id}/reject`, { note }),
   updateStatus: (id: string, status: string, progressNote?: string) =>

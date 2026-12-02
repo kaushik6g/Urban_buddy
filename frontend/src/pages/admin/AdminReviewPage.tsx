@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { adminApi } from '../../api/services';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -28,10 +28,16 @@ const AdminReviewPage = () => {
   const [selectedPhotoById, setSelectedPhotoById] = useState<Record<string, number>>({});
   const [lightbox, setLightbox] = useState<{ complaintId: string; index: number } | null>(null);
 
+  const [queueState, setQueueState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const latestRequest = useRef(0);
   const load = () => {
+    const request = ++latestRequest.current;
+    setQueueState('loading');
     adminApi
       .listComplaints()
       .then((response) => {
+        if (request !== latestRequest.current) return;
+        setQueueState('ready');
         const list = response.data.data;
         setItems(list);
         setStatusById(
@@ -44,11 +50,12 @@ const AdminReviewPage = () => {
         setMapErrorById({});
         setSelectedPhotoById({});
       })
-      .catch(() => setItems([]));
+      .catch(() => { if (request === latestRequest.current) setQueueState('error'); });
   };
 
   useEffect(() => {
     load();
+    return () => { ++latestRequest.current; };
   }, []);
 
   const approve = async (id: string) => {
@@ -366,10 +373,13 @@ const AdminReviewPage = () => {
   return (
     <div className="space-y-4">
       <h2 className="text-2xl font-semibold tracking-tight">Complaint review</h2>
+      {queueState === 'loading' && <p role="status">Loading complaints…</p>}
+      {queueState === 'error' && <Card><p role="alert">Could not refresh the review queue.</p>
+        <button type="button" className="mt-2 underline" onClick={load}>Retry</button></Card>}
       {activeComplaints.map(renderComplaint)}
-      {!activeComplaints.length && (
+      {queueState === 'ready' && !activeComplaints.length && (
         <Card>
-          No complaints available.
+          No active complaints.
         </Card>
       )}
 

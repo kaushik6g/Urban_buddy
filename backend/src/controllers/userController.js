@@ -13,15 +13,17 @@ const getProfile = asyncHandler(async (req, res, next) => {
     return next(new ApiError(500, userError.message));
   }
 
-  const { data: activity, error: activityError } = await supabase
-    .from('complaints')
-    .select('id, title, status, admin_note, progress_note, created_at')
-    .eq('created_by', req.user.id)
-    .order('created_at', { ascending: false })
-    .limit(10);
+  let activity;
+  if (req.query.view !== 'account') {
+    const { data, error } = await supabase
+      .from('complaints')
+      .select('id, title, status, admin_note, progress_note, created_at')
+      .eq('created_by', req.user.id)
+      .order('created_at', { ascending: false })
+      .limit(10);
 
-  if (activityError) {
-    return next(new ApiError(500, activityError.message));
+    if (error) return next(new ApiError(500, error.message));
+    activity = data;
   }
 
   return res.status(200).json({
@@ -43,7 +45,7 @@ const getProfile = asyncHandler(async (req, res, next) => {
           : null,
         createdAt: user.created_at,
       },
-      activity: activity.map((item) => ({
+      activity: activity?.map((item) => ({
         id: item.id,
         title: item.title,
         status: item.status,
@@ -94,6 +96,7 @@ const joinCommunity = asyncHandler(async (req, res, next) => {
 });
 
 const getLeaderboard = asyncHandler(async (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
   const { data: viewer, error: viewerError } = await supabase
     .from('users').select('community_id').eq('id', req.user.id).single();
   if (viewerError) return next(new ApiError(500, viewerError.message));
@@ -103,11 +106,11 @@ const getLeaderboard = asyncHandler(async (req, res, next) => {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
-    .from('users')
+    .from('community_member_scores')
     .select('id, name, points, created_at')
-      .eq('role', 'user')
       .eq('community_id', viewer.community_id)
       .order('points', { ascending: false })
+      .order('created_at')
       .order('id')
       .range(offset, offset + pageSize - 1);
 

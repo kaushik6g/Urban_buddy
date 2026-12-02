@@ -32,6 +32,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const [restoring, setRestoring] = useState(true);
 
+  const [restoreError, setRestoreError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let active = true;
     const saved = storage.getToken();
@@ -47,11 +50,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(profile);
         setToken(saved);
       }
-    }).catch(() => {
-      if (active && storage.getToken() === saved) storage.clearAll();
+    }).catch(error => {
+      if (!active || storage.getToken() !== saved) return;
+      if (error.response?.status === 401) storage.clearAll();
+      else setRestoreError(true);
     }).finally(() => { if (active) setRestoring(false); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const login = async (email: string, password: string) => {
     setLoading(true);
@@ -117,6 +122,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [user, token, loading]
   );
 
+  if (restoreError) return (
+    <div role="alert">Could not check your session.{' '}
+      <button type="button" onClick={() => {
+        setRestoreError(false);
+        setRestoring(true);
+        setAttempt(value => value + 1);
+      }}>Retry</button>
+    </div>
+  );
   if (restoring) return <p role="status">Checking session…</p>;
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

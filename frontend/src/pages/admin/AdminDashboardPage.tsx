@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adminApi } from '../../api/services';
 import Card from '../../components/ui/Card';
 import type { Complaint } from '../../types';
@@ -17,6 +17,7 @@ const primaryImage = (item: Complaint) => item.imageUrls?.[0] || item.imageUrl;
 
 const AdminDashboardPage = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, inProgress: 0, resolved: 0, rejected: 0 });
   const [community, setCommunity] = useState<any>(null);
 
   const [complaintState, setComplaintState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -24,9 +25,10 @@ const AdminDashboardPage = () => {
 
   useEffect(() => {
     let active = true;
-    adminApi.listComplaints().then(({ data }) => {
+    adminApi.dashboard().then(({ data }) => {
       if (active) {
-        setComplaints(data.data);
+        setComplaints(data.data.recent);
+        setStats(data.data.stats);
         setComplaintState('ready');
       }
     }).catch(() => { if (active) setComplaintState('error'); });
@@ -42,14 +44,6 @@ const AdminDashboardPage = () => {
   }, []);
 
 
-  const stats = useMemo(() => {
-    const pending = complaints.filter((c) => c.status === 'Pending').length;
-    const approved = complaints.filter((c) => c.status === 'Approved').length;
-    const inProgress = complaints.filter((c) => c.status === 'In Progress').length;
-    const resolved = complaints.filter((c) => c.status === 'Resolved').length;
-    const rejected = complaints.filter((c) => c.status === 'Rejected').length;
-    return { total: complaints.length, pending, approved, inProgress, resolved, rejected };
-  }, [complaints]);
 
   return (
     <div className="space-y-5">
@@ -87,7 +81,7 @@ const AdminDashboardPage = () => {
       <Card>
         <h3 className="text-lg font-bold text-ink">Latest Complaints</h3>
         <div className="mt-3 space-y-3">
-          {complaints.slice(0, 8).map((item) => (
+          {complaints.map((item) => (
             <div
               className="grid gap-3 border-t border-line py-3 text-sm transition hover:border-line md:grid-cols-[72px_1fr_auto]"
               key={item.id}
