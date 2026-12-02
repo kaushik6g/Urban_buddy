@@ -60,6 +60,9 @@ begin
   assert (select points=50 from public.users where id=member);
   assert (select count(*)=1 from public.deleted_complaints where created_by=member);
   assert exists(select 1 from public.complaint_updates where complaint_id=report_b and status='Deleted' and points_change=-15);
+  assert (select count(*)=4 from public.member_activity_page(member,null));
+  assert (select previous_status='Approved' from public.member_activity_page(member,null) where status='Resolved');
+  assert (select count(*)=0 from public.member_activity_page(member,(select min(id) from public.complaint_updates where user_id=member)));
   assert (select count(*)=10 from public.complaints where created_by=member and community_id=(a->>'community_id')::uuid);
 end;
 $$;

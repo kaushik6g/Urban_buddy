@@ -7,6 +7,17 @@ const validate = require('../middleware/validate');
 const router = express.Router();
 
 router.get('/updates', protect, require('../utils/asyncHandler')(async (req, res) => {
+  if (req.query.paged === '1') {
+    const before = req.query.before;
+    if (before !== undefined && (typeof before !== 'string' || !/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))) {
+      return res.status(400).json({ message: 'Invalid activity cursor.' });
+    }
+    const { data, error } = await require('../config/supabase').rpc('member_activity_page', {
+      p_user: req.user.id, p_before: before ?? null,
+    });
+    if (error) throw error;
+    return res.json({ data: data.slice(0, 3), hasMore: data.length > 3 });
+  }
   const { data, error } = await require('../config/supabase').from('complaint_updates')
     .select('id,complaint_id,title,status,note,points_change,created_at').eq('user_id', req.user.id).order('id', { ascending: false });
   if (error) throw error;
