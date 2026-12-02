@@ -84,5 +84,5 @@ begin
   assert (summary->'counts'->>'total')::int=1010;
   assert jsonb_array_length(summary->'recent')=5;
 end;
-$;
+$$;
 rollback;
