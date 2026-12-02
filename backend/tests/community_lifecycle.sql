@@ -47,6 +47,13 @@ begin
   assert not public.has_active_complaint(member,'Report 1','Other',0,0);
   insert into public.complaints(title,description,category,latitude,longitude,created_by)
     values ('Report 1','New community incident','Other',0,0,member) returning id into report_b;
+  begin
+    insert into public.complaints(title,description,category,latitude,longitude,created_by,community_id)
+      values ('Stale form','Description','Other',0,0,member,(a->>'community_id')::uuid);
+    raise exception 'Stale form accepted';
+  exception when sqlstate 'UB003' then null;
+  end;
+  update public.complaints set image_urls='["/uploads/transfer.png"]' where id=report_b;
   assert public.has_active_complaint(member,'Report 1','Other',0,0);
   perform public.review_community_complaint((a->>'id')::uuid,report,'Pending','Approved','');
   perform public.review_community_complaint((a->>'id')::uuid,report,'Approved','Resolved','Done');
@@ -64,6 +71,18 @@ begin
   assert (select previous_status='Approved' from public.member_activity_page(member,null) where status='Resolved');
   assert (select count(*)=0 from public.member_activity_page(member,(select min(id) from public.complaint_updates where user_id=member)));
   assert (select count(*)=10 from public.complaints where created_by=member and community_id=(a->>'community_id')::uuid);
+  assert exists(select from public.report_photo_cleanup where photo='/uploads/transfer.png');
+  update public.complaints set image_url='/uploads/ordinary.png' where id=report;
+  assert public.archive_complaint(report, member);
+  assert exists(select from public.claim_report_photos() where photo='/uploads/ordinary.png');
+  assert not exists(select from public.claim_report_photos());
+  update public.report_photo_cleanup set available_at=now() where photo='/uploads/ordinary.png';
+  assert exists(select from public.claim_report_photos() where photo='/uploads/ordinary.png');
+  insert into public.complaints(title,description,category,latitude,longitude,created_by)
+    select 'Large history ' || n,'Description','Other',0,0,member from generate_series(1,1001) n;
+  summary := public.member_report_summary(member);
+  assert (summary->'counts'->>'total')::int=1010;
+  assert jsonb_array_length(summary->'recent')=5;
 end;
-$$;
+$;
 rollback;

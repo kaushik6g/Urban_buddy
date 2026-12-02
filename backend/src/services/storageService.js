@@ -65,7 +65,43 @@ const uploadImages = async (files = [], rollbackUploads) => {
   return urls;
 };
 
+async function removeArchivedPhoto(photo) {
+  if (photo.startsWith(prefix)) {
+    const { error } = await supabase.storage.from(bucket).remove([photo.slice(prefix.length)]);
+    if (error) throw error;
+    return;
+  }
+  if (/^\/uploads\/[\w-]+\.(jpe?g|png)$/i.test(photo)) {
+    await fs.unlink(path.resolve(__dirname, '../../uploads', path.basename(photo))).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    return;
+  }
+  const match = /^https:\/\/res\.cloudinary\.com\/([^/]+)\/image\/upload\/(?:v\d+\/)?(urbanbuddy\/complaints\/[\w-]+)\.[a-z0-9]+$/i.exec(photo);
+  if (match) {
+    if (!hasCloudinaryConfig || match[1] !== cloudinary.config().cloud_name) {
+      throw new Error('Missing credentials for the archived photo');
+    }
+    const { result } = await cloudinary.uploader.destroy(match[2]);
+    if (!['ok', 'not found'].includes(result)) throw new Error('Cloudinary deletion failed');
+  }
+}
+
+// After commit only. Rows with failed deletions become eligible again after their lease.
+async function cleanArchivedPhotos() {
+  const { data, error } = await supabase.rpc('claim_report_photos');
+  if (error) throw error;
+  const results = await Promise.allSettled(data.map(async ({ photo }) => {
+    await removeArchivedPhoto(photo);
+    const { error: ackError } = await supabase.from('report_photo_cleanup').delete().eq('photo', photo);
+    if (ackError) throw ackError;
+  }));
+  if (results.some(result => result.status === 'rejected')) throw new Error('Archived photos pending retry');
+  return results.length;
+}
+
 module.exports = {
+  cleanArchivedPhotos,
   uploadImage,
   uploadImages,
   signedPhoto,
