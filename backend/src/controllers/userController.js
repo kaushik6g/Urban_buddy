@@ -106,9 +106,8 @@ const getLeaderboard = asyncHandler(async (req, res, next) => {
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
-    .from('users')
+    .from('community_member_scores')
     .select('id, name, points, created_at')
-      .eq('role', 'user')
       .eq('community_id', viewer.community_id)
       .order('points', { ascending: false })
       .order('created_at')
