@@ -16,7 +16,7 @@ export const authApi = {
 
 export const userApi = {
   profile: () => api.get('/users/profile', { params: { view: 'account' } }),
-  leaderboard: () => api.get('/users/leaderboard'),
+  leaderboard: (topOnly = false) => api.get('/users/leaderboard', { params: topOnly ? { view: 'top' } : undefined }),
   joinCommunity: (code: string, confirmChange: boolean) => api.post('/users/join-community', { code, confirmChange }),
 };
 
@@ -37,10 +37,11 @@ export const complaintApi = {
 
 export const adminApi = {
   dashboard: () => api.get('/admin/dashboard'),
-  listComplaints: () => api.get('/admin/complaints'),
+  listComplaints: (page: number, status: string, signal: AbortSignal) =>
+    api.get('/admin/complaints', { params: { page, status: status || undefined }, signal }),
   getCommunity: () => api.get('/admin/community'),
-  approveComplaint: (id: string) => api.put(`/admin/complaints/${id}/approve`),
-  rejectComplaint: (id: string, note: string) => api.put(`/admin/complaints/${id}/reject`, { note }),
-  updateStatus: (id: string, status: string, progressNote?: string) =>
-    api.put(`/admin/complaints/${id}/status`, { status, progressNote }),
+  approveComplaint: (id: string, reviewVersion: number) => api.put(`/admin/complaints/${id}/approve`, { reviewVersion }),
+  rejectComplaint: (id: string, note: string, reviewVersion: number) => api.put(`/admin/complaints/${id}/reject`, { note, reviewVersion }),
+  updateStatus: (id: string, status: string, progressNote: string, reviewVersion: number) =>
+    api.put(`/admin/complaints/${id}/status`, { status, progressNote, reviewVersion }),
 };

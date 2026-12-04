@@ -17,8 +17,18 @@ async function communityComplaints(adminId) {
 
 const getAllComplaints = asyncHandler(async (req, res, next) => {
   const { query } = await communityComplaints(req.user.id);
-  const { data, error } = await query
-    .order('created_at', { ascending: false });
+  const page = Number(req.query.page || 1);
+  const offset = (page - 1) * 20;
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset + 20)) {
+    return next(new ApiError(400, 'Invalid complaint page'));
+  }
+  const status = req.query.status;
+  let filtered = query;
+  if (status === 'operations') filtered = query.in('status', ['Approved', 'In Progress']);
+  else if (status && ['Pending', ...ADMIN_ALLOWED_STATUS].includes(status)) filtered = query.eq('status', status);
+  else if (status) return next(new ApiError(400, 'Invalid complaint filter'));
+  const { data, error } = await filtered.order('created_at', { ascending: false })
+    .order('id', { ascending: false }).range(offset, offset + 20);
 
   if (error) {
     return next(new ApiError(500, error.message));
@@ -26,7 +36,8 @@ const getAllComplaints = asyncHandler(async (req, res, next) => {
 
   return res.status(200).json({
     success: true,
-    data: await Promise.all(data.map(async (item) => ({
+    hasMore: data.length > 20,
+    data: await Promise.all(data.slice(0, 20).map(async (item) => ({
       ...await mapComplaint(item),
       createdByUser: item.users
         ? {
@@ -59,13 +70,17 @@ function reviewComplaint(decision) {
     if (!ADMIN_ALLOWED_STATUS.includes(status) || ((!decision || decision === 'Rejected') && !note)) {
       return next(new ApiError(400, 'Valid status and review comment required'));
     }
+    const version = req.body?.reviewVersion;
+    if (!Number.isInteger(version) || version !== complaint.review_version) {
+      return next(new ApiError(409, 'Complaint changed. Refresh before reviewing.'));
+    }
     const eligible = decision ? complaint.status === 'Pending'
       : complaint.status !== 'Pending' && complaint.status !== 'Rejected';
     if (!eligible) return next(new ApiError(400, 'This decision is unavailable for the current status'));
 
-    const result = await supabase.rpc('review_community_complaint', {
+    const result = await supabase.rpc('review_versioned_complaint', {
       p_admin: req.user.id, p_report: complaint.id, p_expected: complaint.status,
-      p_status: status, p_note: note,
+      p_status: status, p_note: note, p_version: version,
     }).maybeSingle();
     if (result.error) throw result.error;
     if (!result.data) return next(new ApiError(409, 'Complaint changed. Refresh before reviewing.'));

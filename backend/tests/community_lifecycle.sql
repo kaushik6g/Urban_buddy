@@ -22,6 +22,15 @@ begin
   insert into public.complaints(title,description,category,latitude,longitude,created_by)
     select 'Report ' || n,'Test description','Other',0,0,member from generate_series(1,10) n;
   select id into strict report from public.complaints where created_by=member and title='Report 1';
+  -- Two review tabs read the same initial version.
+  insert into public.complaints(title,description,category,latitude,longitude,created_by)
+    values ('Version fixture','Description','Other',0,0,member) returning id into report_b;
+  assert exists(select from public.review_versioned_complaint((a->>'id')::uuid,report_b,'Pending','Approved','',0));
+  assert exists(select from public.review_versioned_complaint((a->>'id')::uuid,report_b,'Approved','In Progress','Working',1));
+  assert not exists(select from public.review_versioned_complaint((a->>'id')::uuid,report_b,'In Progress','Resolved','Stale',1));
+  delete from public.complaints where id=report_b;
+  delete from public.complaint_updates where complaint_id=report_b;
+  update public.users set points=0 where id=member;
   assert public.reconcile_report_write(report);
   assert not public.reconcile_report_write(delayed);
   begin

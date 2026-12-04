@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useComplaintQueue } from '../../hooks/useComplaintQueue';
+import QueuePagination from '../../components/ui/QueuePagination';
+import { isAxiosError } from 'axios';
+import { useState } from 'react';
 import { adminApi } from '../../api/services';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -17,7 +20,8 @@ const resolveImageUrl = (imageUrl?: string) => {
 };
 
 const AdminReviewPage = () => {
-  const [items, setItems] = useState<Complaint[]>([]);
+  const queue = useComplaintQueue('');
+  const { items, state: queueState, reload: load } = queue;
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [noteErrorById, setNoteErrorById] = useState<Record<string, string>>({});
   const [statusById, setStatusById] = useState<Record<string, string>>({});
@@ -28,42 +32,25 @@ const AdminReviewPage = () => {
   const [selectedPhotoById, setSelectedPhotoById] = useState<Record<string, number>>({});
   const [lightbox, setLightbox] = useState<{ complaintId: string; index: number } | null>(null);
 
-  const [queueState, setQueueState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const latestRequest = useRef(0);
-  const load = () => {
-    const request = ++latestRequest.current;
-    setQueueState('loading');
-    adminApi
-      .listComplaints()
-      .then((response) => {
-        if (request !== latestRequest.current) return;
-        setQueueState('ready');
-        const list = response.data.data;
-        setItems(list);
-        setStatusById(
-          list.reduce((acc: Record<string, string>, item: Complaint) => {
-            acc[item.id] = item.status;
-            return acc;
-          }, {})
-        );
-        setImageErrorById({});
-        setMapErrorById({});
-        setSelectedPhotoById({});
-      })
-      .catch(() => { if (request === latestRequest.current) setQueueState('error'); });
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
+  async function saveDecision(id: string, action: () => Promise<unknown>) {
+    setActionErrors(previous => ({ ...previous, [id]: '' }));
+    try {
+      await action();
+      setStatusById(previous => ({ ...previous, [id]: '' }));
+      load();
+      return true;
+    } catch (error) {
+      const message = isAxiosError(error) && error.response?.data?.message;
+      setActionErrors(previous => ({ ...previous, [id]: message || 'Could not save the decision. Try again.' }));
+      return false;
+    }
+  }
+  const approve = async ({ id, reviewVersion }: Complaint) => {
+    await saveDecision(id, () => adminApi.approveComplaint(id, reviewVersion));
   };
 
-  useEffect(() => {
-    load();
-    return () => { ++latestRequest.current; };
-  }, []);
-
-  const approve = async (id: string) => {
-    await adminApi.approveComplaint(id);
-    load();
-  };
-
-  const reject = async (id: string) => {
+  const reject = async ({ id, reviewVersion }: Complaint) => {
     const note = String(noteById[id] || '').trim();
     if (!note) {
       setNoteErrorById((prev) => ({
@@ -77,23 +64,16 @@ const AdminReviewPage = () => {
       ...prev,
       [id]: '',
     }));
-    await adminApi.rejectComplaint(id, note);
-    load();
+    await saveDecision(id, () => adminApi.rejectComplaint(id, note, reviewVersion));
   };
 
-  const updateStatus = async (id: string) => {
-    const status = statusById[id] || 'Approved';
+  const updateStatus = async ({ id, reviewVersion }: Complaint) => {
+    const status = statusById[id] || items.find(item => item.id === id)?.status || 'Approved';
     const progressNote = String(updateNoteById[id] || '').trim();
     if (!progressNote) return window.alert('Enter a comment before saving.');
-    try {
-      await adminApi.updateStatus(id, status, progressNote);
-      setUpdateNoteById((previous) => ({ ...previous, [id]: '' }));
-      window.alert('Status updated to ' + status + '.');
-    } catch {
-      window.alert('Could not save the update. Please try again.');
-      return;
+    if (await saveDecision(id, () => adminApi.updateStatus(id, status, progressNote, reviewVersion))) {
+      setUpdateNoteById(previous => ({ ...previous, [id]: '' }));
     }
-    load();
   };
 
   const photoList = (item: Complaint) => {
@@ -117,11 +97,10 @@ const AdminReviewPage = () => {
     });
   };
 
-  const activeComplaints = items.filter((item) => item.status !== 'Rejected');
-  const rejectedComplaints = items.filter((item) => item.status === 'Rejected');
-
   const renderComplaint = (item: (typeof items)[number]) => (
         <Card key={item.id}>
+          {actionErrors[item.id] && <p role="alert">{actionErrors[item.id]}{' '}
+            <button type="button" className="underline" onClick={load}>Refresh complaint</button></p>}
           <button
             className="w-full text-left"
             onClick={() => {
@@ -278,10 +257,10 @@ const AdminReviewPage = () => {
                     <p className="text-xs uppercase tracking-wide text-muted">Decision</p>
                     <p className="mt-1 text-sm text-muted">Choose whether to accept or reject this issue first.</p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Button className="rounded-md" variant="secondary" onClick={() => approve(item.id)}>
+                      <Button className="rounded-md" variant="secondary" onClick={() => approve(item)}>
                         Accept Issue
                       </Button>
-                      <Button className="rounded-md" variant="danger" onClick={() => reject(item.id)}>
+                      <Button className="rounded-md" variant="danger" onClick={() => reject(item)}>
                         Reject Issue
                       </Button>
                     </div>
@@ -348,7 +327,7 @@ const AdminReviewPage = () => {
                     />
                   </div>
                   <div className="mt-3">
-                    <Button className="rounded-md" variant="secondary" onClick={() => updateStatus(item.id)}>
+                    <Button className="rounded-md" variant="secondary" onClick={() => updateStatus(item)}>
                       Save Update
                     </Button>
                   </div>
@@ -373,24 +352,20 @@ const AdminReviewPage = () => {
   return (
     <div className="space-y-4">
       <h2 className="text-2xl font-semibold tracking-tight">Complaint review</h2>
+      <label className="field-label">Status
+        <select value={queue.status} onChange={event => queue.setStatus(event.target.value)}>
+          <option value="">All statuses</option>
+          {['Pending', ...statusOptions].map(value => <option key={value}>{value}</option>)}
+        </select>
+      </label>
       {queueState === 'loading' && <p role="status">Loading complaints…</p>}
       {queueState === 'error' && <Card><p role="alert">Could not refresh the review queue.</p>
         <button type="button" className="mt-2 underline" onClick={load}>Retry</button></Card>}
-      {activeComplaints.map(renderComplaint)}
-      {queueState === 'ready' && !activeComplaints.length && (
-        <Card>
-          No active complaints.
-        </Card>
-      )}
-
-      <details className="rounded-xl border border-line bg-white p-4">
-        <summary className="cursor-pointer font-semibold">Rejected complaints ({rejectedComplaints.length})</summary>
-        <div className="mt-4 space-y-4">
-          {rejectedComplaints.length ? rejectedComplaints.map(renderComplaint) : (
-            <p className="text-sm text-muted">No rejected complaints yet.</p>
-          )}
-        </div>
-      </details>
+      {queueState === 'ready' && <>
+        {items.map(renderComplaint)}
+        {!items.length && <Card>No complaints on this page.</Card>}
+        <QueuePagination {...queue} />
+      </>}
 
       {lightbox && (() => {
         const complaint = items.find((entry) => entry.id === lightbox.complaintId);

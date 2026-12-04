@@ -4,11 +4,31 @@ on:
     paths:
       - 'backend/supabase/**'
       - 'backend/tests/**'
+      - 'backend/src/**'
+      - 'backend/package*.json'
+      - 'frontend/src/utils/birthDateBounds.ts'
+      - 'frontend/src/pages/auth/RegisterPage.tsx'
       - 'README.md'
       - '.github/workflows/database.yml'
 permissions:
   contents: read
 jobs:
+  application:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node --test tests/*.test.cjs
+        env:
+          SUPABASE_URL: http://localhost:54321
+          SUPABASE_SERVICE_ROLE_KEY: fixture-service-key
+          JWT_SECRET: fixture-jwt-key
   fresh-install:
     runs-on: ubuntu-latest
     services:

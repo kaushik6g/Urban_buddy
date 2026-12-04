@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
-const { uploadImages, signedPhoto, cleanArchivedPhotos } = require('../services/storageService');
+const { uploadImages, discardUploadedPhotos, signedPhoto, cleanArchivedPhotos } = require('../services/storageService');
 
 const PUBLIC_STATUSES = ['Approved', 'In Progress', 'Resolved'];
 
@@ -29,6 +29,7 @@ const mapComplaint = async (item) => {
   createdBy: item.created_by,
   createdAt: item.created_at,
   updatedAt: item.updated_at,
+  reviewVersion: item.review_version,
   };
 };
 
@@ -52,13 +53,12 @@ const createComplaint = asyncHandler(async (req, res, next) => {
     return next(new ApiError(409, duplicateMessage));
   }
 
-  const rollbackUploads = [];
+  const imageUrls = [];
   const reportId = randomUUID();
-  let imageUrls;
   try {
-    imageUrls = await uploadImages(filesFromField, rollbackUploads);
+    await uploadImages(filesFromField, imageUrls);
   } catch (error) {
-    await Promise.allSettled(rollbackUploads.map(remove => remove()));
+    await discardUploadedPhotos(imageUrls);
     await Promise.allSettled(filesFromField.map(file => fs.unlink(file.path)));
     throw error;
   }
@@ -78,7 +78,7 @@ const createComplaint = asyncHandler(async (req, res, next) => {
     // Constraint errors confirm rollback. A transport failure says nothing
     // about commit order, so let the database serialize recovery with insertion.
     if (['UB001', 'UB002', 'UB003'].includes(error.code) || /^23[0-9A-Z]{3}$/.test(error.code || '')) {
-      await Promise.allSettled(rollbackUploads.map(remove => remove()));
+      await discardUploadedPhotos(imageUrls);
       if (error.code === 'UB003') return next(new ApiError(409, 'Your community changed. Reload the report page to confirm where to submit.'));
       if (error.code === 'UB001') return next(new ApiError(409, 'Join a community before submitting a report.'));
       if (error.code === '23505' && error.message?.includes('complaints_one_active_report')) {
@@ -92,7 +92,7 @@ const createComplaint = asyncHandler(async (req, res, next) => {
       return next(new ApiError(503, 'Submission could not be confirmed. Check your reports before retrying.'));
     }
     if (!outcome.data) {
-      await Promise.allSettled(rollbackUploads.map(remove => remove()));
+      await discardUploadedPhotos(imageUrls);
       throw error;
     }
     const saved = await supabase.from('complaints').select('*').eq('id', reportId).single();

@@ -16,6 +16,7 @@ export interface User {
 }
 
 export interface Complaint {
+  reviewVersion: number;
   earnedPoints?: number;
   id: string;
   title: string;
