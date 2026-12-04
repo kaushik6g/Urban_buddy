@@ -12,7 +12,7 @@ const signedPhoto = async (value) => {
   return error ? '' : data.signedUrl;
 };
 
-const uploadImage = async (file, rollbackUploads) => {
+const uploadImage = async (file) => {
   if (!file) return '';
 
   if (hasCloudinaryConfig) {
@@ -22,7 +22,6 @@ const uploadImage = async (file, rollbackUploads) => {
     });
 
     await fs.unlink(file.path).catch(() => {});
-    rollbackUploads?.push(() => cloudinary.uploader.destroy(result.public_id));
     return result.secure_url;
   }
 
@@ -41,23 +40,20 @@ const uploadImage = async (file, rollbackUploads) => {
         ({ error } = await storage.upload(key, bytes, options));
       }
       if (error) throw error;
-      rollbackUploads?.push(() => storage.remove([key]));
       return prefix + key;
     } finally {
       await fs.unlink(file.path).catch(() => {});
     }
   }
 
-  rollbackUploads?.push(() => fs.unlink(file.path));
   return `/uploads/${path.basename(file.path)}`;
 };
 
-const uploadImages = async (files = [], rollbackUploads) => {
+const uploadImages = async (files = [], urls = []) => {
   if (!files.length) return [];
 
-  const urls = [];
   for (const file of files) {
-    const url = await uploadImage(file, rollbackUploads);
+    const url = await uploadImage(file);
     if (url) {
       urls.push(url);
     }
@@ -100,7 +96,23 @@ async function cleanArchivedPhotos() {
   return results.length;
 }
 
+async function discardUploadedPhotos(photos) {
+  if (!photos.length) return;
+  // Persist the keys before trying storage so a failed removal can be retried.
+  const { error } = await supabase.from('report_photo_cleanup')
+    .upsert(photos.map(photo => ({ photo })), { onConflict: 'photo', ignoreDuplicates: true });
+  if (error) {
+    for (const photo of photos) {
+      try { await removeArchivedPhoto(photo); }
+      catch (failure) { console.error('Photo needs manual cleanup', { photo, error: failure.message }); }
+    }
+    return;
+  }
+  await cleanArchivedPhotos().catch(error => console.error('Photo cleanup deferred', error.message));
+}
+
 module.exports = {
+  discardUploadedPhotos,
   cleanArchivedPhotos,
   uploadImage,
   uploadImages,
