@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useComplaintQueue } from '../../hooks/useComplaintQueue';
+import QueuePagination from '../../components/ui/QueuePagination';
+import { useState } from 'react';
 import { adminApi } from '../../api/services';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -17,7 +19,8 @@ const resolveImageUrl = (imageUrl?: string) => {
 };
 
 const AdminReviewPage = () => {
-  const [items, setItems] = useState<Complaint[]>([]);
+  const queue = useComplaintQueue('');
+  const { items, state: queueState, reload: load } = queue;
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [noteErrorById, setNoteErrorById] = useState<Record<string, string>>({});
   const [statusById, setStatusById] = useState<Record<string, string>>({});
@@ -27,36 +30,6 @@ const AdminReviewPage = () => {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedPhotoById, setSelectedPhotoById] = useState<Record<string, number>>({});
   const [lightbox, setLightbox] = useState<{ complaintId: string; index: number } | null>(null);
-
-  const [queueState, setQueueState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const latestRequest = useRef(0);
-  const load = () => {
-    const request = ++latestRequest.current;
-    setQueueState('loading');
-    adminApi
-      .listComplaints()
-      .then((response) => {
-        if (request !== latestRequest.current) return;
-        setQueueState('ready');
-        const list = response.data.data;
-        setItems(list);
-        setStatusById(
-          list.reduce((acc: Record<string, string>, item: Complaint) => {
-            acc[item.id] = item.status;
-            return acc;
-          }, {})
-        );
-        setImageErrorById({});
-        setMapErrorById({});
-        setSelectedPhotoById({});
-      })
-      .catch(() => { if (request === latestRequest.current) setQueueState('error'); });
-  };
-
-  useEffect(() => {
-    load();
-    return () => { ++latestRequest.current; };
-  }, []);
 
   const approve = async ({ id, reviewVersion }: Complaint) => {
     await adminApi.approveComplaint(id, reviewVersion);
@@ -82,7 +55,7 @@ const AdminReviewPage = () => {
   };
 
   const updateStatus = async ({ id, reviewVersion }: Complaint) => {
-    const status = statusById[id] || 'Approved';
+    const status = statusById[id] || items.find(item => item.id === id)?.status || 'Approved';
     const progressNote = String(updateNoteById[id] || '').trim();
     if (!progressNote) return window.alert('Enter a comment before saving.');
     try {
@@ -116,9 +89,6 @@ const AdminReviewPage = () => {
       index: nextIndex,
     });
   };
-
-  const activeComplaints = items.filter((item) => item.status !== 'Rejected');
-  const rejectedComplaints = items.filter((item) => item.status === 'Rejected');
 
   const renderComplaint = (item: (typeof items)[number]) => (
         <Card key={item.id}>
@@ -373,24 +343,20 @@ const AdminReviewPage = () => {
   return (
     <div className="space-y-4">
       <h2 className="text-2xl font-semibold tracking-tight">Complaint review</h2>
+      <label className="field-label">Status
+        <select value={queue.status} onChange={event => queue.setStatus(event.target.value)}>
+          <option value="">All statuses</option>
+          {['Pending', ...statusOptions].map(value => <option key={value}>{value}</option>)}
+        </select>
+      </label>
       {queueState === 'loading' && <p role="status">Loading complaints…</p>}
       {queueState === 'error' && <Card><p role="alert">Could not refresh the review queue.</p>
         <button type="button" className="mt-2 underline" onClick={load}>Retry</button></Card>}
-      {activeComplaints.map(renderComplaint)}
-      {queueState === 'ready' && !activeComplaints.length && (
-        <Card>
-          No active complaints.
-        </Card>
-      )}
-
-      <details className="rounded-xl border border-line bg-white p-4">
-        <summary className="cursor-pointer font-semibold">Rejected complaints ({rejectedComplaints.length})</summary>
-        <div className="mt-4 space-y-4">
-          {rejectedComplaints.length ? rejectedComplaints.map(renderComplaint) : (
-            <p className="text-sm text-muted">No rejected complaints yet.</p>
-          )}
-        </div>
-      </details>
+      {queueState === 'ready' && <>
+        {items.map(renderComplaint)}
+        {!items.length && <Card>No complaints on this page.</Card>}
+        <QueuePagination {...queue} />
+      </>}
 
       {lightbox && (() => {
         const complaint = items.find((entry) => entry.id === lightbox.complaintId);

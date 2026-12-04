@@ -37,7 +37,8 @@ export const complaintApi = {
 
 export const adminApi = {
   dashboard: () => api.get('/admin/dashboard'),
-  listComplaints: () => api.get('/admin/complaints'),
+  listComplaints: (page: number, status: string, signal: AbortSignal) =>
+    api.get('/admin/complaints', { params: { page, status: status || undefined }, signal }),
   getCommunity: () => api.get('/admin/community'),
   approveComplaint: (id: string, reviewVersion: number) => api.put(`/admin/complaints/${id}/approve`, { reviewVersion }),
   rejectComplaint: (id: string, note: string, reviewVersion: number) => api.put(`/admin/complaints/${id}/reject`, { note, reviewVersion }),

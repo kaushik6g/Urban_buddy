@@ -1,28 +1,19 @@
+import { useComplaintQueue } from '../../hooks/useComplaintQueue';
+import QueuePagination from '../../components/ui/QueuePagination';
 import ComplaintPhoto from '../../components/ui/ComplaintPhoto';
-import type { Complaint } from '../../types';
-import { useEffect, useState } from 'react';
-import { adminApi } from '../../api/services';
 import Card from '../../components/ui/Card';
 
 const AdminProgressPage = () => {
-  const [items, setItems] = useState<Complaint[]>([]);
-
-  useEffect(() => {
-    adminApi
-      .listComplaints()
-      .then((response) => setItems(response.data.data))
-      .catch(() => setItems([]));
-  }, []);
-
-  const actionable = items.filter((item) => ['Approved', 'In Progress'].includes(item.status));
-
+  const queue = useComplaintQueue('operations');
   return (
     <Card>
       <h2 className="text-2xl font-semibold tracking-tight text-ink">Progress Updates</h2>
       <p className="mt-1 text-sm text-muted">Track complaints currently moving through operations.</p>
 
       <div className="mt-4 space-y-3">
-        {actionable.map((item) => (
+        {queue.state === 'loading' && <p role="status">Loading operations…</p>}
+        {queue.state === 'error' && <p role="alert">Could not load operations. <button onClick={queue.reload}>Retry</button></p>}
+        {queue.state === 'ready' && queue.items.map((item) => (
           <details key={item.id} className="rounded-md border border-line bg-paper px-3 py-2.5">
             <summary className="cursor-pointer text-sm">
               <div>
@@ -40,7 +31,8 @@ const AdminProgressPage = () => {
             </div>
           </details>
         ))}
-        {!actionable.length && <p className="text-sm text-muted">No active operations right now.</p>}
+        {queue.state === 'ready' && !queue.items.length && <p className="text-sm text-muted">No active operations right now.</p>}
+        {queue.state === 'ready' && <QueuePagination {...queue} />}
       </div>
     </Card>
   );
