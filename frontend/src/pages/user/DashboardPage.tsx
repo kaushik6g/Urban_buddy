@@ -21,7 +21,23 @@ const DashboardPage = () => {
   useEffect(() => {
     let active = true;
     let requestInProgress = false;
+    let leaderboardPending = false;
+    const refreshLeaderboard = () => {
+      if (leaderboardPending) return;
+      leaderboardPending = true;
+      userApi.leaderboard().then(({ data }) => {
+        if (active) {
+          setLeaderboard(data.data);
+          setLeaderboardMessage('No contributors yet.');
+        }
+      }).catch(() => {
+        if (active) setLeaderboardMessage('Leaderboard unavailable.');
+      }).finally(() => { leaderboardPending = false; });
+    };
+    setLeaderboard([]);
+    setLeaderboardMessage('Loading contributors…');
     const refreshComplaints = () => {
+      refreshLeaderboard();
       if (requestInProgress) return;
       requestInProgress = true;
       setRefreshId(id => id + 1);
@@ -42,22 +58,12 @@ const DashboardPage = () => {
     refreshComplaints();
     window.addEventListener('focus', refreshComplaints);
     const timer = window.setInterval(refreshComplaints, 15000);
-    setLeaderboard([]);
-    setLeaderboardMessage('Loading contributors…');
-    userApi.leaderboard().then(({ data }) => {
-      if (active) {
-        setLeaderboard(data.data);
-        setLeaderboardMessage('No contributors yet.');
-      }
-    }).catch(() => {
-      if (active) setLeaderboardMessage('Leaderboard unavailable.');
-    });
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', refreshComplaints);
     };
-  }, [user?.id]);
+  }, [user?.id, user?.communityId]);
 
   return (
     <div className="space-y-5">
@@ -133,7 +139,7 @@ const DashboardPage = () => {
                 <p className="text-sm font-bold text-leaf">{item.points} pts</p>
               </div>
             ))}
-            {!leaderboard.length && <p role="status" className="text-sm text-muted">{leaderboardMessage}</p>}
+            {(!leaderboard.length || leaderboardMessage === 'Leaderboard unavailable.') && <p role="status" className="text-sm text-muted">{leaderboardMessage}</p>}
           </div>
         </Card>
       </section>
