@@ -60,7 +60,7 @@ export default function PasswordRecoveryPage({ account = false, embedded = false
             <label className="field-label">Account email<Input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} /></label>
             <label className="field-label">Recovery code<Input required autoComplete="one-time-code" spellCheck={false} value={code} onChange={e=>setCode(e.target.value)} /></label>
           </> : <>
-            {mode === 'backup' && <p>Generate five single-use codes. Generating a new set replaces your existing codes.
+            {mode === 'backup' && <p>Generate five single-use backup codes, each 10 characters long. Generating a new set replaces your existing codes.
               {user?.role === 'user' && user.communityId && ' This also enables your current community admin to issue a temporary code if you lose them.'}</p>}
             <PasswordField required label="Current password" autoComplete="current-password" value={current} onChange={e=>setCurrent(e.target.value)} />
           </>}

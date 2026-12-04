@@ -106,11 +106,11 @@ const RegisterPage = () => {
           </label>
           <label className="field-label">
             Date of birth
-            <Input type="date" autoComplete="bday" required max={latestBirthDate}
+            <Input type="date" autoComplete="bday" required min="1900-01-01" max={latestBirthDate}
               value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)}
               aria-describedby="signup-age-note" />
           </label>
-          <p id="signup-age-note" className="text-sm text-muted">You must be 18 or older to create an account.</p>
+          <p id="signup-age-note" className="text-sm text-muted">Enter a birth date on or after 1 January 1900. You must be at least 18.</p>
           <PasswordField label="Password (6 characters minimum)" autoComplete="new-password" required
             value={password} onChange={e => setPassword(e.target.value)} />
 

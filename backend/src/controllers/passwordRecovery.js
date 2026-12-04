@@ -11,6 +11,10 @@ function digest(code) {
 function code(prefix, bytes) {
   return prefix + '-' + crypto.randomBytes(bytes).toString('hex').toUpperCase().match(/.{4}/g).join('-');
 }
+const backupAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function backupCode() {
+  return Array.from(crypto.randomBytes(10), byte => backupAlphabet[byte % 32]).join('');
+}
 function reply(res, values) {
   return res.set('Cache-Control', 'no-store').json(values);
 }
@@ -34,7 +38,7 @@ async function save(user, changes) {
 }
 const generateCodes = asyncHandler(async (req,res) => {
   const user = await confirmPassword(req);
-  const codes = Array.from({ length: 5 }, () => code('B',16));
+  const codes = Array.from({ length: 5 }, backupCode);
   await save(user, { backup_code_hashes: codes.map(digest),
     recovery_community: user.role === 'user' ? user.community_id : null,
     password_reset_digest: null, password_reset_expires_at: null, recovery_attempts: 0 });
@@ -57,11 +61,24 @@ const issueMemberCode = asyncHandler(async (req,res) => {
 });
 const resetPassword = asyncHandler(async (req,res) => {
   const input = req.body.code.trim().toUpperCase().replace(/[\s-]/g,'');
-  const temporary = input.startsWith('T');
+  const shortBackup = /^[A-HJ-NP-Z2-9]{10}$/.test(input);
+  const temporary = /^T[0-9A-F]{12}$/.test(input);
+  const email = req.body.email.trim().toLowerCase();
   const invalid = () => new ApiError(400,'The email or code is incorrect, expired, or already used.');
-  if (!/^(B[0-9A-F]{32}|T[0-9A-F]{12})$/.test(input)) throw invalid();
-  const canonical = input[0] + '-' + input.slice(1).match(/.{4}/g).join('-');
-  const { data,error } = await db.rpc('consume_account_code', { p_email:req.body.email.trim().toLowerCase(),
+  if (!shortBackup && !temporary && !/^B[0-9A-F]{32}$/.test(input)) throw invalid();
+  if (shortBackup) {
+    const account = crypto.createHmac('sha256', env.jwtSecret).update('backup-limit:' + email).digest('hex');
+    const { data: attempt, error } = await db.rpc('reserve_login_attempt', {
+      p_account: account, p_ticket: crypto.randomUUID(),
+    }).single();
+    if (error || !attempt) throw new ApiError(503, 'Recovery is temporarily unavailable.');
+    if (attempt.wait_seconds > 0) {
+      res.set('Retry-After', String(attempt.wait_seconds));
+      throw new ApiError(429, `Too many recovery attempts. Try again in ${attempt.wait_seconds} seconds.`);
+    }
+  }
+  const canonical = shortBackup ? input : input[0] + '-' + input.slice(1).match(/.{4}/g).join('-');
+  const { data,error } = await db.rpc('consume_account_code', { p_email:email,
     p_digest:digest(canonical), p_temporary:temporary, p_password:await bcrypt.hash(req.body.password,10) });
   if (error) throw error;
   if (!data) throw invalid();

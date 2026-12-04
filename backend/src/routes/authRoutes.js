@@ -27,6 +27,7 @@ router.post(
     body('dateOfBirth').isString().withMessage('Enter your date of birth.').bail()
       .matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/).withMessage('Enter a valid date of birth.').bail()
       .isISO8601({ strict: true }).withMessage('Enter a valid date of birth.').bail()
+      .custom(value => value >= '1900-01-01').withMessage('Enter a birth date on or after 1 January 1900.').bail()
       .custom(value => isAdult(value)).withMessage('You must be at least 18 to create an account.'),
     body('name').trim().isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
     body('email').isEmail().withMessage('Please provide a valid email'),
