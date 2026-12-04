@@ -1,5 +1,6 @@
 import { useComplaintQueue } from '../../hooks/useComplaintQueue';
 import QueuePagination from '../../components/ui/QueuePagination';
+import { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { adminApi } from '../../api/services';
 import Badge from '../../components/ui/Badge';
@@ -31,9 +32,22 @@ const AdminReviewPage = () => {
   const [selectedPhotoById, setSelectedPhotoById] = useState<Record<string, number>>({});
   const [lightbox, setLightbox] = useState<{ complaintId: string; index: number } | null>(null);
 
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
+  async function saveDecision(id: string, action: () => Promise<unknown>) {
+    setActionErrors(previous => ({ ...previous, [id]: '' }));
+    try {
+      await action();
+      setStatusById(previous => ({ ...previous, [id]: '' }));
+      load();
+      return true;
+    } catch (error) {
+      const message = isAxiosError(error) && error.response?.data?.message;
+      setActionErrors(previous => ({ ...previous, [id]: message || 'Could not save the decision. Try again.' }));
+      return false;
+    }
+  }
   const approve = async ({ id, reviewVersion }: Complaint) => {
-    await adminApi.approveComplaint(id, reviewVersion);
-    load();
+    await saveDecision(id, () => adminApi.approveComplaint(id, reviewVersion));
   };
 
   const reject = async ({ id, reviewVersion }: Complaint) => {
@@ -50,23 +64,16 @@ const AdminReviewPage = () => {
       ...prev,
       [id]: '',
     }));
-    await adminApi.rejectComplaint(id, note, reviewVersion);
-    load();
+    await saveDecision(id, () => adminApi.rejectComplaint(id, note, reviewVersion));
   };
 
   const updateStatus = async ({ id, reviewVersion }: Complaint) => {
     const status = statusById[id] || items.find(item => item.id === id)?.status || 'Approved';
     const progressNote = String(updateNoteById[id] || '').trim();
     if (!progressNote) return window.alert('Enter a comment before saving.');
-    try {
-      await adminApi.updateStatus(id, status, progressNote, reviewVersion);
-      setUpdateNoteById((previous) => ({ ...previous, [id]: '' }));
-      window.alert('Status updated to ' + status + '.');
-    } catch {
-      window.alert('Could not save the update. Please try again.');
-      return;
+    if (await saveDecision(id, () => adminApi.updateStatus(id, status, progressNote, reviewVersion))) {
+      setUpdateNoteById(previous => ({ ...previous, [id]: '' }));
     }
-    load();
   };
 
   const photoList = (item: Complaint) => {
@@ -92,6 +99,8 @@ const AdminReviewPage = () => {
 
   const renderComplaint = (item: (typeof items)[number]) => (
         <Card key={item.id}>
+          {actionErrors[item.id] && <p role="alert">{actionErrors[item.id]}{' '}
+            <button type="button" className="underline" onClick={load}>Refresh complaint</button></p>}
           <button
             className="w-full text-left"
             onClick={() => {
