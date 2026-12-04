@@ -107,7 +107,8 @@ const getLeaderboard = asyncHandler(async (req, res, next) => {
   if (!viewer.community_id) return res.json({ success: true, data: [] });
 
   const members = [];
-  const pageSize = 500;
+  const topOnly = req.query.view === 'top';
+  const pageSize = topOnly ? 5 : 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
     .from('community_member_scores')
@@ -120,7 +121,7 @@ const getLeaderboard = asyncHandler(async (req, res, next) => {
 
     if (error) return next(new ApiError(500, error.message));
     members.push(...data);
-    if (data.length < pageSize) break;
+    if (topOnly || data.length < pageSize) break;
   }
 
   return res.status(200).json({
