@@ -25,6 +25,19 @@ function readInvitation(): { email?: string; code?: string; error?: string } | u
   }
 }
 
+function birthDateBounds(now = new Date()) {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(now);
+  const [year, month, day] = today.split('-').map(Number);
+  function cutoff(age: number) {
+    const lastDay = new Date(Date.UTC(year - age, month, 0)).getUTCDate();
+    return new Date(Date.UTC(year - age, month - 1, Math.min(day, lastDay)));
+  }
+  // A 100-year-old remains eligible until their 101st birthday.
+  const earliest = cutoff(101);
+  earliest.setUTCDate(earliest.getUTCDate() + 1);
+  return { min: earliest.toISOString().slice(0, 10), max: cutoff(18).toISOString().slice(0, 10) };
+}
+
 const RegisterPage = () => {
   const navigate = useNavigate();
   const { register, loading } = useAuth();
@@ -34,11 +47,7 @@ const RegisterPage = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState(invite?.email || '');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date());
-  const cutoffYear = Number(today.slice(0, 4)) - 18;
-  // A leap-day signup can have a non-leap cutoff year.
-  const cutoffDay = today.endsWith('-02-29') ? '-02-28' : today.slice(4);
-  const latestBirthDate = String(cutoffYear) + cutoffDay;
+  const birthDates = birthDateBounds();
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'user' | 'admin'>('user');
   const [communityName, setCommunityName] = useState('');
@@ -106,11 +115,11 @@ const RegisterPage = () => {
           </label>
           <label className="field-label">
             Date of birth
-            <Input type="date" autoComplete="bday" required min="1900-01-01" max={latestBirthDate}
+            <Input type="date" autoComplete="bday" required min={birthDates.min} max={birthDates.max}
               value={dateOfBirth} onChange={e => setDateOfBirth(e.target.value)}
               aria-describedby="signup-age-note" />
           </label>
-          <p id="signup-age-note" className="text-sm text-muted">Enter a birth date on or after 1 January 1900. You must be at least 18.</p>
+          <p id="signup-age-note" className="text-sm text-muted">You must be between 18 and 100 years old to create an account.</p>
           <PasswordField label="Password (6 characters minimum)" autoComplete="new-password" required
             value={password} onChange={e => setPassword(e.target.value)} />
 
