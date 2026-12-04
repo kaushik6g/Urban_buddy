@@ -29,6 +29,7 @@ const mapComplaint = async (item) => {
   createdBy: item.created_by,
   createdAt: item.created_at,
   updatedAt: item.updated_at,
+  reviewVersion: item.review_version,
   };
 };
 

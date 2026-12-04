@@ -59,13 +59,17 @@ function reviewComplaint(decision) {
     if (!ADMIN_ALLOWED_STATUS.includes(status) || ((!decision || decision === 'Rejected') && !note)) {
       return next(new ApiError(400, 'Valid status and review comment required'));
     }
+    const version = req.body?.reviewVersion;
+    if (!Number.isInteger(version) || version !== complaint.review_version) {
+      return next(new ApiError(409, 'Complaint changed. Refresh before reviewing.'));
+    }
     const eligible = decision ? complaint.status === 'Pending'
       : complaint.status !== 'Pending' && complaint.status !== 'Rejected';
     if (!eligible) return next(new ApiError(400, 'This decision is unavailable for the current status'));
 
-    const result = await supabase.rpc('review_community_complaint', {
+    const result = await supabase.rpc('review_versioned_complaint', {
       p_admin: req.user.id, p_report: complaint.id, p_expected: complaint.status,
-      p_status: status, p_note: note,
+      p_status: status, p_note: note, p_version: version,
     }).maybeSingle();
     if (result.error) throw result.error;
     if (!result.data) return next(new ApiError(409, 'Complaint changed. Refresh before reviewing.'));

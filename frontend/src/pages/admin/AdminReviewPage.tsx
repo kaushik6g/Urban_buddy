@@ -58,12 +58,12 @@ const AdminReviewPage = () => {
     return () => { ++latestRequest.current; };
   }, []);
 
-  const approve = async (id: string) => {
-    await adminApi.approveComplaint(id);
+  const approve = async ({ id, reviewVersion }: Complaint) => {
+    await adminApi.approveComplaint(id, reviewVersion);
     load();
   };
 
-  const reject = async (id: string) => {
+  const reject = async ({ id, reviewVersion }: Complaint) => {
     const note = String(noteById[id] || '').trim();
     if (!note) {
       setNoteErrorById((prev) => ({
@@ -77,16 +77,16 @@ const AdminReviewPage = () => {
       ...prev,
       [id]: '',
     }));
-    await adminApi.rejectComplaint(id, note);
+    await adminApi.rejectComplaint(id, note, reviewVersion);
     load();
   };
 
-  const updateStatus = async (id: string) => {
+  const updateStatus = async ({ id, reviewVersion }: Complaint) => {
     const status = statusById[id] || 'Approved';
     const progressNote = String(updateNoteById[id] || '').trim();
     if (!progressNote) return window.alert('Enter a comment before saving.');
     try {
-      await adminApi.updateStatus(id, status, progressNote);
+      await adminApi.updateStatus(id, status, progressNote, reviewVersion);
       setUpdateNoteById((previous) => ({ ...previous, [id]: '' }));
       window.alert('Status updated to ' + status + '.');
     } catch {
@@ -278,10 +278,10 @@ const AdminReviewPage = () => {
                     <p className="text-xs uppercase tracking-wide text-muted">Decision</p>
                     <p className="mt-1 text-sm text-muted">Choose whether to accept or reject this issue first.</p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Button className="rounded-md" variant="secondary" onClick={() => approve(item.id)}>
+                      <Button className="rounded-md" variant="secondary" onClick={() => approve(item)}>
                         Accept Issue
                       </Button>
-                      <Button className="rounded-md" variant="danger" onClick={() => reject(item.id)}>
+                      <Button className="rounded-md" variant="danger" onClick={() => reject(item)}>
                         Reject Issue
                       </Button>
                     </div>
@@ -348,7 +348,7 @@ const AdminReviewPage = () => {
                     />
                   </div>
                   <div className="mt-3">
-                    <Button className="rounded-md" variant="secondary" onClick={() => updateStatus(item.id)}>
+                    <Button className="rounded-md" variant="secondary" onClick={() => updateStatus(item)}>
                       Save Update
                     </Button>
                   </div>
