@@ -90,7 +90,7 @@ const register = asyncHandler(async (req, res, next) => {
     return registered(res, data);
   }
 
-  let joinedCommunityId = null;
+  let joinedCommunity = null;
 
   if (role === 'user') {
     if (typeof communityCode !== 'string' || !communityCode.trim()) {
@@ -98,7 +98,7 @@ const register = asyncHandler(async (req, res, next) => {
     }
     const { data: community, error: communityError } = await supabase
       .from('communities')
-      .select('id')
+      .select('id,name,code')
       .eq('code', communityCode.trim().toUpperCase())
       .maybeSingle();
 
@@ -110,7 +110,7 @@ const register = asyncHandler(async (req, res, next) => {
       return next(new ApiError(404, 'Community code is invalid'));
     }
 
-    joinedCommunityId = community.id;
+    joinedCommunity = community;
   }
 
   const { data: insertedUser, error } = await supabase
@@ -120,26 +120,14 @@ const register = asyncHandler(async (req, res, next) => {
       email: email.toLowerCase(),
       password: hashedPassword,
       role,
-      community_id: joinedCommunityId,
+      community_id: joinedCommunity.id,
     })
     .select('id, name, email, role, points, created_at, community_id')
     .single();
 
-  if (error) {
-    return next(new ApiError(500, error.message));
-  }
-
-  const { data, error: userFetchError } = await supabase
-    .from('users')
-    .select('id, name, email, role, points, created_at, community_id, communities!users_community_id_fkey(id, name, code)')
-    .eq('id', insertedUser.id)
-    .single();
-
-  if (userFetchError) {
-    return next(new ApiError(500, userFetchError.message));
-  }
-
-  return registered(res, data);
+  if (error?.code === '23505') return next(new ApiError(409, 'Email already registered'));
+  if (error) return next(new ApiError(500, error.message));
+  return registered(res, { ...insertedUser, communities: joinedCommunity });
 });
 
 const { createHmac, randomUUID } = require('node:crypto');
