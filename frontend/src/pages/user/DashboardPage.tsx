@@ -13,7 +13,7 @@ const DashboardPage = () => {
   const [points, setPoints] = useState(user?.points || 0);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
 
-  const [leaderboardMessage, setLeaderboardMessage] = useState('Loading contributors…');
+  const [leaderboardMessage, setLeaderboardMessage] = useState('Loading contributors.');
   const [complaintsLoading, setComplaintsLoading] = useState(true);
   const [refreshId, setRefreshId] = useState(0);
   const [complaintError, setComplaintError] = useState(false);
@@ -35,7 +35,7 @@ const DashboardPage = () => {
       }).finally(() => { leaderboardPending = false; });
     };
     setLeaderboard([]);
-    setLeaderboardMessage('Loading contributors…');
+    setLeaderboardMessage('Loading contributors.');
     const refreshComplaints = () => {
       refreshLeaderboard();
       if (requestInProgress) return;
@@ -66,36 +66,34 @@ const DashboardPage = () => {
   }, [user?.id, user?.communityId]);
 
   return (
-    <div className="space-y-5">
-      <section className="pb-1">
-        <h2 className="text-3xl font-semibold tracking-tight text-ink">Your dashboard</h2>
-      </section>
+    <div className="grid gap-4">
+      <h2 className="text-3xl font-semibold tracking-tight text-ink">Your dashboard</h2>
 
-      <section aria-label="Summary" className="metric-strip">
+      <section aria-label="Summary" className="metric-strip resident-summary">
         <div>
           <p className="text-sm text-muted">Points</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{points}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{points}</p>
         </div>
         <div>
           <p className="text-sm text-muted">Total Complaints</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.total ?? '—'}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats?.total ?? '-'}</p>
         </div>
         {['Approved', 'Rejected'].map((status) => (
-          <div key={status}><p className="text-sm text-muted">{status}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.[status] ?? '—'}</p></div>
+          <div key={status}><p className="text-sm text-muted">{status}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{stats?.[status] ?? '-'}</p></div>
         ))}
         <div>
           <p className="text-sm text-muted">In Progress</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.inProgress ?? '—'}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats?.inProgress ?? '-'}</p>
         </div>
         <div>
           <p className="text-sm text-muted">Resolved</p>
-          <p className="mt-2 text-3xl font-semibold tabular-nums">{stats?.resolved ?? '—'}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{stats?.resolved ?? '-'}</p>
         </div>
       </section>
 
       <ComplaintUpdates key={user?.id} refreshId={refreshId} />
 
-      <section className="grid items-start gap-5 lg:grid-cols-[3fr_2fr]">
+      <section className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
         <Card>
           <h3 className="text-lg font-semibold tracking-tight text-ink">Recent Complaints</h3>
           <div className="mt-4 space-y-3">
@@ -120,7 +118,7 @@ const DashboardPage = () => {
               </div>
             ))}
             {complaintError && <p role="alert">Could not refresh complaints.</p>}
-            {complaintsLoading && <p role="status">Loading complaints…</p>}
+            {complaintsLoading && <p role="status">Loading complaints.</p>}
             {!complaintsLoading && !complaintError && !myComplaints.length && <p className="text-sm text-muted">No complaints yet.</p>}
           </div>
         </Card>
