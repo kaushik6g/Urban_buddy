@@ -13,6 +13,15 @@ UrbanBuddy helps people in a campus, residential community, or workplace report 
 
 Approval awards **15 points**. Resolving an approved report adds **35**, bringing its total to **50**. Rejecting or deleting a report removes the points it earned. The community leaderboard ranks citizen accounts by points.
 
+## Accounts, review and recovery
+
+- **Registration** checks the full birth date against the current date in India. People aged 18 through 100 can register. Resident signup returns the new account and community together. A duplicate email prompts the resident to sign in.
+- **Account recovery** provides five single-use, 10-character backup codes. Generating a set replaces the previous set and enables the current community admin to issue a temporary code. The admin confirms their password and shares the code privately. It expires after ten minutes.
+- **Report submission** checks the community again when saving. If membership changes during an upload, the resident must confirm the new destination. Failed submissions and archived reports queue their uploaded photos for cleanup.
+- **Admin review** supports status filters and pages of 20 reports. Saving checks the version the admin opened. If someone else has updated the report, the admin can refresh it and review their draft note before retrying.
+- **Resident dashboards** show exact status totals and the five most recent reports. The top five community contributors refresh every 15 seconds and when the resident returns to the tab.
+- **Missing pages** display a custom 404 with a route back to sign-in or the appropriate dashboard.
+
 ## Architecture
 
 | Part | Implementation | Responsibility |
@@ -54,9 +63,7 @@ Create a Supabase project and run the following files in its SQL Editor, in the 
 | 18 | [Community-scoped reports](backend/supabase/20261202_community_reports.sql) | Membership, transfers, duplicate checks and leaderboard scores |
 | 19 | [Upload reconciliation](backend/supabase/20261202_upload_reconciliation.sql) | Serialize uncertain inserts with photo cleanup |
 | 20 | [Report lifecycle](backend/supabase/20261202_report_lifecycle.sql) | Bind reports to the selected community, summarize activity, and queue photo removal |
-
-Set `CRON_SECRET` in the backend Vercel project for the daily photo-cleanup retry. Apply migration 20 before deploying these API changes.
-| 20 | [Activity pages](backend/supabase/20261202_activity_pages.sql) | Cursor-based activity feed |
+| 21 | [Activity pages](backend/supabase/20261202_activity_pages.sql) | Cursor-based activity feed |
 | 22 | [Review versions](backend/supabase/20261205_review_version.sql) | Reject stale admin decisions |
 
 For an existing installation, apply only outstanding migrations before deploying the matching API. Historical complaints lack membership history. The ownership migration leaves them in the reporter's profile and excludes them from admin queues until an operator verifies their original community. List the outstanding rows with `select id, created_at from public.complaints where community_id is null`. Assign verified IDs individually using independent records. Current membership alone cannot establish historical ownership.
@@ -101,6 +108,7 @@ Register an **Admin** and copy the community invite code. In a second browser pr
 ## Deployment
 
 - **API project** — Set the Vercel root directory to `backend`. Configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, and the deployed frontend origin in `CLIENT_URL`.
+- **Photo cleanup** — Set `CRON_SECRET` in the backend Vercel project so the scheduled job can retry queued removals. Apply the review-version migration before deploying the matching API.
 - **Frontend project** — Set the root directory to `frontend`, use the Vite preset, build with `npm run build`, and publish `dist`.
 - **Deploying a fork** — Update the API destination in [vercel.json](frontend/vercel.json) to point to your backend.
 - **Photo storage** — Local uploads use the backend’s uploads directory. On Vercel, the API creates the private `urbanbuddy-complaint-photos` bucket on first upload if needed. Optional Cloudinary configuration takes precedence. [Storage implementation](backend/src/services/storageService.js)
@@ -113,4 +121,4 @@ Register an **Admin** and copy the community invite code. In a second browser pr
 | [backend/src](backend/src) | Express routes, controllers, middleware, and services |
 | [backend/supabase](backend/supabase) | Base schema and ordered SQL migrations |
 
-Run `npm run build` from `frontend` to type-check and build the production bundle. Run `npm run lint` there for ESLint checks. For the API contract, start with the [Express routes](backend/src/routes).
+Run `npm run build` from `frontend` to type-check and build the production bundle. Run `npm run lint` there for ESLint checks. GitHub Actions runs the application regression tests on Node.js 24 and applies the documented migrations to a fresh PostgreSQL database. Tests cover stale reviews, queue pagination, photo-cleanup retries, registration age limits, and recovery-code formats. For the API contract, start with the [Express routes](backend/src/routes).
