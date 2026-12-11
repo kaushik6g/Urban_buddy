@@ -6,11 +6,31 @@ const supabase = require('../config/supabase');
 const bucket = 'urbanbuddy-complaint-photos';
 const prefix = 'storage:' + bucket + '/';
 
-const signedPhoto = async (value) => {
-  if (!value?.startsWith(prefix)) return value;
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(value.slice(prefix.length), 3600);
-  return error ? '' : data.signedUrl;
-};
+// Object names are immutable. Reuse signatures only after the caller has fetched authorized rows.
+const signatures = new Map();
+async function signPhotos(values) {
+  const urls = new Map();
+  const missing = new Set();
+  const now = Date.now();
+  for (const value of values) {
+    if (!value.startsWith(prefix)) { urls.set(value, value); continue; }
+    const cached = signatures.get(value);
+    if (cached && cached.until > now) urls.set(value, cached.url);
+    else missing.add(value.slice(prefix.length));
+  }
+  const keys = [...missing];
+  for (let start = 0; start < keys.length; start += 100) {
+    const { data } = await supabase.storage.from(bucket).createSignedUrls(keys.slice(start, start + 100), 3600);
+    for (const item of data || []) {
+      if (!item.path || !item.signedUrl || item.error) continue;
+      const key = prefix + item.path;
+      urls.set(key, item.signedUrl);
+      signatures.set(key, { url: item.signedUrl, until: now + 50 * 60_000 });
+      if (signatures.size > 2048) signatures.delete(signatures.keys().next().value);
+    }
+  }
+  return urls;
+}
 
 const uploadImage = async (file) => {
   if (!file) return '';
@@ -87,13 +107,24 @@ async function removeArchivedPhoto(photo) {
 async function cleanArchivedPhotos() {
   const { data, error } = await supabase.rpc('claim_report_photos');
   if (error) throw error;
-  const results = await Promise.allSettled(data.map(async ({ photo }) => {
-    await removeArchivedPhoto(photo);
-    const { error: ackError } = await supabase.from('report_photo_cleanup').delete().eq('photo', photo);
-    if (ackError) throw ackError;
-  }));
-  if (results.some(result => result.status === 'rejected')) throw new Error('Archived photos pending retry');
-  return results.length;
+  const stored = data.map(row => row.photo).filter(photo => photo.startsWith(prefix));
+  const other = data.map(row => row.photo).filter(photo => !photo.startsWith(prefix));
+  const removed = [];
+  if (stored.length) {
+    const { error } = await supabase.storage.from(bucket).remove(stored.map(photo => photo.slice(prefix.length)));
+    if (!error) removed.push(...stored);
+  }
+  const results = await Promise.allSettled(other.map(removeArchivedPhoto));
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') removed.push(other[index]);
+  });
+  if (removed.length) {
+    const { error } = await supabase.from('report_photo_cleanup').delete().in('photo', removed);
+    if (error) throw error;
+    removed.forEach(photo => signatures.delete(photo));
+  }
+  if (removed.length !== data.length) throw new Error('Archived photos pending retry');
+  return removed.length;
 }
 
 async function discardUploadedPhotos(photos) {
@@ -116,5 +147,5 @@ module.exports = {
   cleanArchivedPhotos,
   uploadImage,
   uploadImages,
-  signedPhoto,
+  signPhotos,
 };

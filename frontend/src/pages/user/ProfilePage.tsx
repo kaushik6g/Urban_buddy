@@ -17,14 +17,22 @@ const ProfilePage = () => {
     event.preventDefault();
     if (!draftName?.trim() || savingName) return;
     setSavingName(true);
-    setNameMessage('');
+    const previousName = profile.user.name;
+    const submittedName = draftName.trim();
+    const displayName = (name: string) => {
+      setProfile((current: typeof profile) => current && ({ ...current, user: { ...current.user, name } }));
+      updateName(name);
+    };
+    displayName(submittedName);
+    setDraftName(null);
+    setNameMessage('Saving name…');
     try {
-      const { data } = await api.patch('/users/profile', { name: draftName.trim() });
-      setProfile((current: typeof profile) => ({ ...current, user: { ...current.user, name: data.data.name } }));
-      updateName(data.data.name);
-      setDraftName(null);
+      const { data } = await api.patch('/users/profile', { name: submittedName });
+      displayName(data.data.name);
       setNameMessage('Name saved.');
     } catch {
+      displayName(previousName);
+      setDraftName(submittedName);
       setNameMessage('Could not save your name. Please try again.');
     } finally {
       setSavingName(false);
@@ -47,14 +55,14 @@ const ProfilePage = () => {
       : 'This report has no approval points to remove.';
     if (deletingId || !window.confirm(`Delete “${title}”? ${pointsMessage} It will move to Deleted complaints.`)) return;
     setDeletingId(id);
-    setDeleteFeedback('');
+    setDeleteFeedback('Deleting complaint…');
     try {
       await complaintApi.remove(id);
       ++historyRequest.current;
       setComplaints((current) => current.filter((complaint) => complaint.id !== id));
       loadDeleted();
       loadProfile();
-      window.alert('Complaint deleted.');
+      setDeleteFeedback('Complaint deleted.');
     } catch {
       setDeleteFeedback('Could not delete the complaint. Please try again.');
     } finally {
@@ -137,8 +145,9 @@ const ProfilePage = () => {
     return <Card>Loading profile...</Card>;
   }
 
-  const activeComplaints = complaints.filter((item) => item.status !== 'Rejected');
-  const rejectedComplaints = complaints.filter((item) => item.status === 'Rejected');
+  const visibleComplaints = complaints.filter(item => item.id !== deletingId);
+  const activeComplaints = visibleComplaints.filter((item) => item.status !== 'Rejected');
+  const rejectedComplaints = visibleComplaints.filter((item) => item.status === 'Rejected');
 
   const renderComplaint = (item: (typeof complaints)[number]) => (
             <article key={item.id} className="rounded-md border border-line bg-paper p-3">
@@ -183,7 +192,7 @@ const ProfilePage = () => {
         <h2 className="text-2xl font-semibold tracking-tight text-ink">Profile</h2>
         <div className="mt-3 grid gap-2 text-sm text-ink sm:grid-cols-2 lg:grid-cols-3">
           {draftName === null ? (
-            <p><strong>Name:</strong> {profile.user.name} <button type="button" className="ml-2 text-leaf underline" onClick={() => { setDraftName(profile.user.name); setNameMessage(''); }}>Edit name</button></p>
+            <p><strong>Name:</strong> {profile.user.name} <button type="button" disabled={savingName} className="ml-2 text-leaf underline" onClick={() => { setDraftName(profile.user.name); setNameMessage(''); }}>Edit name</button></p>
           ) : (
             <form onSubmit={saveName} className="flex flex-wrap items-end gap-2">
               <label className="grid gap-1">Name

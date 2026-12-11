@@ -28,6 +28,11 @@ function parseReport(req, res, next) {
   req.on('data', count);
   parsePhotos(req, res, async error => {
     req.off('data', count);
+    if (error?.name === 'MulterError') {
+      if (error.code === 'LIMIT_FILE_SIZE') return next(tooLarge());
+      if (error.code === 'LIMIT_FILE_COUNT') return next(new ApiError(400, 'Attach at most eight photos.'));
+      return next(new ApiError(400, 'Invalid upload fields or too many attachments.'));
+    }
     if (error) return next(error);
     if (received <= reportSizeLimit) return next();
     await Promise.allSettled(Object.values(req.files || {}).flat().map(file => fs.unlink(file.path)));

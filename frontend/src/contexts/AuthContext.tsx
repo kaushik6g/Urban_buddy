@@ -58,6 +58,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => { active = false; };
   }, [attempt]);
 
+  useEffect(() => {
+    const expire = () => {
+      setUser(null);
+      setToken(null);
+      setRestoreError(false);
+    };
+    window.addEventListener('urbanbuddy:session-expired', expire);
+    return () => window.removeEventListener('urbanbuddy:session-expired', expire);
+  }, []);
+
   const login = async (email: string, password: string) => {
     setLoading(true);
     try {
@@ -116,7 +126,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       isAuthenticated: Boolean(user && token),
       login,
       register,
-      updateName: (name: string) => setUser(current => current && { ...current, name }),
+      updateName: (name: string) => setUser(current => current && current.id === user?.id ? { ...current, name } : current),
       logout,
     }),
     [user, token, loading]

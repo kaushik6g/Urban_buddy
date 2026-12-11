@@ -58,6 +58,7 @@ Create a Supabase project and run the following files in its SQL Editor, in the 
 Set `CRON_SECRET` in the backend Vercel project for the daily photo-cleanup retry. Apply migration 20 before deploying these API changes.
 | 20 | [Activity pages](backend/supabase/20261202_activity_pages.sql) | Cursor-based activity feed |
 | 22 | [Review versions](backend/supabase/20261205_review_version.sql) | Reject stale admin decisions |
+| 23 | [Report and invitation indexes](backend/supabase/20261211_query_indexes.sql) | Support complaint queues, personal history, public reports, and active invitations |
 
 For an existing installation, apply only outstanding migrations before deploying the matching API. Historical complaints lack membership history. The ownership migration leaves them in the reporter's profile and excludes them from admin queues until an operator verifies their original community. List the outstanding rows with `select id, created_at from public.complaints where community_id is null`. Assign verified IDs individually using independent records. Current membership alone cannot establish historical ownership.
 

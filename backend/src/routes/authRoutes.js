@@ -5,6 +5,8 @@ const { isRegistrationAgeAllowed } = require('../utils/registrationAge');
 const validate = require('../middleware/validate');
 
 const router = express.Router();
+const newPassword = body('password').isString().bail().isLength({min:6})
+  .custom(value => Buffer.byteLength(value) <= 72).withMessage('Use at least 6 characters and at most 72 bytes.');
 
 router.post('/invite-details', require('../utils/asyncHandler')(async (req,res) => {
   const digest = require('node:crypto').createHash('sha256').update(String(req.body?.token || '')).digest('hex');
@@ -30,9 +32,7 @@ router.post(
       .custom(value => isRegistrationAgeAllowed(value)).withMessage('You must be between 18 and 100 years old to create an account.'),
     body('name').trim().isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
     body('email').isEmail().withMessage('Please provide a valid email'),
-    body('password')
-      .isLength({ min: 6 })
-      .withMessage('Password must be at least 6 characters long'),
+    newPassword,
     body('role').optional().isIn(['user', 'admin']).withMessage('Role must be user or admin'),
     body('communityName')
       .optional()
@@ -60,8 +60,7 @@ router.post(
 const { generateCodes, changePassword, issueMemberCode, resetPassword } = require('../controllers/passwordRecovery');
 const { protect, allowRoles } = require('../middleware/auth');
 const currentPassword = body('currentPassword').isString().bail().notEmpty();
-const newPassword = body('password').isString().bail().isLength({min:6})
-  .custom(value => Buffer.byteLength(value) <= 72).withMessage('Use at least 6 characters and at most 72 bytes.');
+
 router.post('/backup-codes', protect, currentPassword, validate, generateCodes);
 router.post('/change-password', protect, currentPassword, newPassword, validate, changePassword);
 router.post('/member-reset-code', protect, allowRoles('admin'), currentPassword, body('memberId').isUUID(), validate, issueMemberCode);
