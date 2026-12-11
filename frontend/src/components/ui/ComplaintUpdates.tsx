@@ -20,7 +20,7 @@ const getPage = (signal: AbortSignal, before?: number) =>
 
 export default function ComplaintUpdates({ refreshId }: { refreshId: number }) {
   const [page, setPage] = useState<Page>({ data: [], hasMore: false });
-  const [message, setMessage] = useState('Loading updates…');
+  const [message, setMessage] = useState('Loading updates.');
   const [loadingOlder, setLoadingOlder] = useState(false);
   const olderRequest = useRef<AbortController | null>(null);
 
@@ -68,9 +68,9 @@ export default function ComplaintUpdates({ refreshId }: { refreshId: number }) {
     <Card>
       <h2 className="text-lg font-semibold">Updates</h2>
       {page.data.length > 0 && (
-        <ul className="mt-3 divide-y divide-line">
+        <ul className="mt-2 divide-y divide-line">
           {page.data.map((item) => (
-            <li key={item.id} className="space-y-1 py-3">
+            <li key={item.id} className="space-y-1 py-3 first:pt-1 last:pb-0">
               {(item.previous_status === 'Rejected' && item.status === 'Rejected' && item.points_change < 0) ? (
                 <p>Your balance was corrected by {item.points_change} points for <strong>&ldquo;{item.title}&rdquo;</strong>.</p>
               ) : <p>

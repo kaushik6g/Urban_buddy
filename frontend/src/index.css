@@ -25,3 +25,11 @@ h1, h2, h3 { text-wrap: balance; }
 @media (min-width: 48rem) {
   .metric-strip { grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); }
 }
+
+.resident-summary > div { padding: .75rem 1rem; }
+@media (min-width: 36rem) {
+  .resident-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 60rem) {
+  .resident-summary { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
