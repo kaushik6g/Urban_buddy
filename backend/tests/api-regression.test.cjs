@@ -40,7 +40,7 @@ test('rolled-back uploads stay queued across a storage outage', async t => {
   let offline = true;
   t.mock.method(db,'from',() => ({
     upsert: async rows => { rows.forEach(row => queued.add(row.photo)); return {}; },
-    delete: () => ({ eq: async (_,photo) => { queued.delete(photo); return {}; } }),
+    delete: () => ({ in: async (_,photos) => { photos.forEach(photo => queued.delete(photo)); return {}; } }),
   }));
   t.mock.method(db,'rpc',async () => ({ data:Array.from(queued, photo => ({photo})) }));
   t.mock.method(db.storage,'from',() => ({ remove: async () => ({error:offline ? Error('offline') : null}) }));
@@ -78,4 +78,26 @@ test('a pending report behind 1,005 resolved reports remains in the review queue
   assert.equal(first.data.length,20);
   assert.ok(first.hasMore);
   assert.equal(second.data[0].id,985);
+});
+
+test('one complaint page signs distinct uncached photos together and preserves order', async t => {
+  const { mapComplaints } = require('../src/controllers/complaintController');
+  const keys = ['batch-a.png', 'batch-b.png'];
+  const stored = keys.map(key => 'storage:urbanbuddy-complaint-photos/' + key);
+  const rows = [{ image_urls: stored }, { image_urls: [stored[1], '/uploads/local.png'] }];
+  let calls = 0;
+  t.mock.method(db.storage, 'from', () => ({
+    createSignedUrls: async paths => {
+      calls++;
+      assert.deepEqual(paths, keys);
+      return { data: paths.map(path => ({ path, signedUrl: '/signed/' + path })).reverse() };
+    },
+  }));
+  for (let repeat = 0; repeat < 2; repeat++) {
+    const page = await mapComplaints(rows);
+    assert.deepEqual(page.map(row => row.imageUrls), [
+      ['/signed/batch-a.png', '/signed/batch-b.png'], ['/signed/batch-b.png', '/uploads/local.png'],
+    ]);
+  }
+  assert.equal(calls, 1);
 });

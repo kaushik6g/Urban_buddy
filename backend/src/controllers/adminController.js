@@ -2,7 +2,7 @@ const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
 const { APPROVAL_POINTS } = require('../utils/points');
-const { mapComplaint } = require('./complaintController');
+const { mapComplaint, mapComplaints } = require('./complaintController');
 
 const ADMIN_ALLOWED_STATUS = ['Approved', 'In Progress', 'Resolved', 'Rejected'];
 
@@ -34,18 +34,15 @@ const getAllComplaints = asyncHandler(async (req, res, next) => {
     return next(new ApiError(500, error.message));
   }
 
+  const pageRows = data.slice(0, 20);
+  const complaints = await mapComplaints(pageRows);
   return res.status(200).json({
     success: true,
     hasMore: data.length > 20,
-    data: await Promise.all(data.slice(0, 20).map(async (item) => ({
-      ...await mapComplaint(item),
-      createdByUser: item.users
-        ? {
-            name: item.users.name,
-            email: item.users.email,
-          }
-        : null,
-    }))),
+    data: complaints.map((complaint, index) => {
+      const reporter = pageRows[index].users;
+      return { ...complaint, createdByUser: reporter ? { name: reporter.name, email: reporter.email } : null };
+    }),
   });
 });
 
@@ -53,7 +50,7 @@ const getDashboard = asyncHandler(async (req, res) => {
   const { data, error } = await supabase.rpc('community_dashboard', { p_admin: req.user.id });
   if (error) throw error;
   if (!data) throw new ApiError(403, 'Community administrator required');
-  const recent = await Promise.all(data.recent.map(mapComplaint));
+  const recent = await mapComplaints(data.recent);
   res.json({ data: { stats: data.stats, recent } });
 });
 

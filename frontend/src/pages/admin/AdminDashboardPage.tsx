@@ -89,6 +89,8 @@ const AdminDashboardPage = () => {
               <div className="overflow-hidden rounded-md border border-line bg-paper">
                 {primaryImage(item) ? (
                   <img
+                    loading="lazy"
+                    decoding="async"
                     alt={item.title}
                     className="h-[72px] w-[72px] object-cover"
                     src={resolveImageUrl(primaryImage(item))}

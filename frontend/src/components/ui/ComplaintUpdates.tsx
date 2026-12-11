@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { startRefresh } from '../../utils/startRefresh';
 import api from '../../api/client';
 import Card from './Card';
 
@@ -23,11 +24,15 @@ export default function ComplaintUpdates({ refreshId }: { refreshId: number }) {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const olderRequest = useRef<AbortController | null>(null);
 
-  useEffect(() => () => olderRequest.current?.abort(), []);
+  const latestRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    latestRequest.current?.abort();
+    latestRequest.current = null;
+    olderRequest.current?.abort();
+  }, []);
   useEffect(() => {
     if (!refreshId) return;
-    const controller = new AbortController();
-    getPage(controller.signal).then(({ data: latest }) => {
+    void startRefresh(latestRequest, controller => getPage(controller.signal).then(({ data: latest }) => {
       if (controller.signal.aborted) return;
       setPage(current => {
         const last = latest.data[latest.data.length - 1];
@@ -36,8 +41,7 @@ export default function ComplaintUpdates({ refreshId }: { refreshId: number }) {
         return { data: [...latest.data, ...current.data.slice(overlap + 1)], hasMore: current.hasMore };
       });
       setMessage(latest.data.length ? '' : 'No updates yet.');
-    }).catch(() => { if (!controller.signal.aborted) setMessage('Could not refresh updates.'); });
-    return () => controller.abort();
+    }).catch(() => { if (!controller.signal.aborted) setMessage('Could not refresh updates.'); }));
   }, [refreshId]);
 
   const showMore = async () => {

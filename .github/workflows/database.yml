@@ -6,13 +6,25 @@ on:
       - 'backend/tests/**'
       - 'backend/src/**'
       - 'backend/package*.json'
-      - 'frontend/src/utils/birthDateBounds.ts'
-      - 'frontend/src/pages/auth/RegisterPage.tsx'
+      - 'frontend/**'
       - 'README.md'
       - '.github/workflows/database.yml'
 permissions:
   contents: read
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/*.test.mjs
   application:
     runs-on: ubuntu-latest
     defaults:

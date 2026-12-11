@@ -3,35 +3,41 @@ const fs = require('node:fs/promises');
 const supabase = require('../config/supabase');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
-const { uploadImages, discardUploadedPhotos, signedPhoto, cleanArchivedPhotos } = require('../services/storageService');
+const { uploadImages, discardUploadedPhotos, signPhotos, cleanArchivedPhotos } = require('../services/storageService');
 
 const PUBLIC_STATUSES = ['Approved', 'In Progress', 'Resolved'];
 
-const mapComplaint = async (item) => {
-  const paths = item.image_urls?.length ? item.image_urls : [item.image_url].filter(Boolean);
-  const photos = await Promise.all(paths.map(signedPhoto));
-  return {
-  id: item.id,
-  title: item.title,
-  description: item.description,
-  earnedPoints: item.earned_points,
-  imageUrl: photos[0] || null,
-  imageUrls: photos.filter(Boolean),
-  rejectNote: item.admin_note || '',
-  progressNote: item.progress_note || '',
-  category: item.category,
-  location: {
-    latitude: item.latitude,
-    longitude: item.longitude,
-    address: item.address || '',
-  },
-  status: item.status,
-  createdBy: item.created_by,
-  createdAt: item.created_at,
-  updatedAt: item.updated_at,
-  reviewVersion: item.review_version,
-  };
-};
+const photoPaths = item => (item.image_urls?.length ? item.image_urls : [item.image_url]).filter(Boolean);
+
+async function mapComplaints(items) {
+  const urls = await signPhotos(items.flatMap(photoPaths));
+  return items.map(item => {
+    const photos = photoPaths(item).map(path => urls.get(path)).filter(Boolean);
+    return {
+      id: item.id,
+      title: item.title,
+      description: item.description,
+      earnedPoints: item.earned_points,
+      imageUrl: photos[0] || null,
+      imageUrls: photos,
+      rejectNote: item.admin_note || '',
+      progressNote: item.progress_note || '',
+      category: item.category,
+      location: {
+        latitude: item.latitude,
+        longitude: item.longitude,
+        address: item.address || '',
+      },
+      status: item.status,
+      createdBy: item.created_by,
+      createdAt: item.created_at,
+      updatedAt: item.updated_at,
+      reviewVersion: item.review_version,
+    };
+  });
+}
+
+const mapComplaint = async item => (await mapComplaints([item]))[0];
 
 const createComplaint = asyncHandler(async (req, res, next) => {
   const { title, description, category, latitude, longitude, address } = req.body;
@@ -150,7 +156,7 @@ const getPublicComplaints = asyncHandler(async (req, res, next) => {
 
   return res.status(200).json({
     success: true,
-    data: await Promise.all(data.map(mapComplaint)),
+    data: await mapComplaints(data),
     pagination: {
       page,
       limit,
@@ -188,7 +194,7 @@ const getMyComplaints = asyncHandler(async (req, res, next) => {
       createdAt: item.created_at,
       rejectNote: item.admin_note || '',
       progressNote: item.progress_note || '',
-    })) : await Promise.all(data.map(mapComplaint)),
+    })) : await mapComplaints(data),
   });
 });
 
@@ -227,4 +233,5 @@ module.exports = {
   getPublicComplaints,
   getMyComplaints,
   mapComplaint,
+  mapComplaints,
 };

@@ -157,6 +157,8 @@ const AdminReviewPage = () => {
                                   type="button"
                                 >
                                   <img
+                                    loading="lazy"
+                                    decoding="async"
                                     alt={`${item.title}-${selected + 1}`}
                                     className="h-64 w-full object-contain sm:h-72"
                                     src={resolveImageUrl(selectedUrl)}
@@ -200,6 +202,8 @@ const AdminReviewPage = () => {
                                     type="button"
                                   >
                                     <img
+                                      loading="lazy"
+                                      decoding="async"
                                       alt={`${item.title}-thumb-${index + 1}`}
                                       className="h-16 w-24 object-cover"
                                       src={resolveImageUrl(photoUrl)}
