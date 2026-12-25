@@ -1,10 +1,12 @@
 # UrbanBuddy
 
-UrbanBuddy helps people in a campus, residential community, or workplace report local problems and follow them through resolution. A resident can report a leaking pipe with a photo and location. Their community admin can review the evidence, record what is being done, and tell the reporter when the repair is complete.
+Report a local problem with a photo and location, then follow it from review to resolution. UrbanBuddy gives residents, students, and staff a shared place to track repairs and see what their community admins have done.
 
 [Open UrbanBuddy](https://urban-buddy-delta.vercel.app/) · [API health check](https://urban-buddy-api.vercel.app/api/health)
 
-## How a report moves through the app
+[Report workflow](#report-workflow) · [Architecture](#architecture) · [Local setup](#run-locally) · [Deployment](#deployment)
+
+## Report workflow
 
 1. **Join a community.** An admin registers a community and chooses a permanent invite code or lets UrbanBuddy generate one. Citizens enter the code at registration. Returning users sign in with email and password.
 2. **Report an issue.** The citizen adds a title, description, category, and coordinates from GPS or manual entry. They can include an address and JPEG or PNG photos. New reports enter the review queue as **Pending**.
@@ -14,6 +16,128 @@ UrbanBuddy helps people in a campus, residential community, or workplace report 
 Approval awards **15 points**. Resolving an approved report adds **35**, bringing its total to **50**. Rejecting or deleting a report removes the points it earned. The community leaderboard ranks citizen accounts by points.
 
 ## Architecture
+
+A resident submits a report through the React app. Express checks community membership and validates uploads. PostgreSQL stores the report and its review history, while private storage holds the photos. Admin decisions appear on the resident’s dashboard.
+
+<details>
+<summary>Explore the full architecture diagram</summary>
+
+[Open the interactive diagram on GitDiagram](https://gitdiagram.com/kaushik6g/Urban_buddy)
+
+```mermaid
+%% Adapted from https://gitdiagram.com/kaushik6g/Urban_buddy
+flowchart TD
+subgraph g0["Citizen portal"]
+  auth["Auth state"]
+  client["HTTP client"]
+  services["API services"]
+  report["Report issue"]
+  dashboard["Citizen dashboard"]
+  profile["Citizen profile"]
+  ui["Shared controls"]
+end
+
+subgraph g1["Admin portal"]
+  review["Review queue"]
+  adminDash["Admin dashboard"]
+end
+
+subgraph g2["Backend API"]
+  api["Express API"]
+  routes["API routes"]
+  accounts["Accounts and communities"]
+  complaints["Complaint lifecycle"]
+  adminCtrl["Admin review"]
+  users["Profiles and leaderboard"]
+  access["Auth and membership"]
+  uploads["Upload validation"]
+  storage["Photo service"]
+  env["Environment"]
+end
+
+subgraph g3["Data and storage"]
+  supabase["Supabase client"]
+  db[("Supabase PostgreSQL")]
+  photos[("Private photo storage")]
+end
+
+subgraph g4["Entry points"]
+  router["Portal routing"]
+  citizen["Citizen"]
+  admin["Community admin"]
+end
+
+citizen -->|Submits| report
+admin -->|Reviews| review
+router --> report
+router --> review
+router --> adminDash
+router --> dashboard
+report --> services
+review --> services
+profile --> services
+auth --> services
+dashboard -.-> services
+services --> client
+client -->|HTTP| api
+api --> routes
+api -->|Client origin| env
+routes --> complaints
+routes --> adminCtrl
+routes --> accounts
+routes --> users
+routes --> access
+routes --> uploads
+complaints -->|Uploads| storage
+complaints -->|Reports| db
+adminCtrl -->|Reviews and rewards| db
+adminCtrl -->|Reuses mapping| complaints
+accounts -->|Accounts and communities| db
+users -->|Profiles and scores| db
+access -->|Checks membership| db
+storage -->|Stores photos| photos
+supabase --> db
+supabase --> env
+report -.-> ui
+review --> ui
+
+click auth "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/contexts/AuthContext.tsx"
+click client "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/api/client.ts"
+click services "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/api/services.ts"
+click report "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/pages/user/ReportIssuePage.tsx"
+click dashboard "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/pages/user/DashboardPage.tsx"
+click profile "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/pages/user/ProfilePage.tsx"
+click ui "https://github.com/kaushik6g/Urban_buddy/tree/master/frontend/src/components/ui"
+click review "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/pages/admin/AdminReviewPage.tsx"
+click adminDash "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/pages/admin/AdminDashboardPage.tsx"
+click api "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/app.js"
+click routes "https://github.com/kaushik6g/Urban_buddy/tree/master/backend/src/routes"
+click accounts "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/controllers/authController.js"
+click complaints "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/controllers/complaintController.js"
+click adminCtrl "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/controllers/adminController.js"
+click users "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/controllers/userController.js"
+click access "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/middleware/auth.js"
+click uploads "https://github.com/kaushik6g/Urban_buddy/tree/master/backend/src/middleware"
+click storage "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/services/storageService.js"
+click env "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/config/env.js"
+click supabase "https://github.com/kaushik6g/Urban_buddy/blob/master/backend/src/config/supabase.js"
+click router "https://github.com/kaushik6g/Urban_buddy/blob/master/frontend/src/App.tsx"
+
+classDef tone0 fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+class auth,client,services,report,dashboard,profile,ui tone0
+classDef tone1 fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+class review,adminDash tone1
+classDef tone2 fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+class api,routes,accounts,complaints,adminCtrl,users,access,uploads,storage,env tone2
+classDef tone3 fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+class supabase,db,photos tone3
+classDef tone4 fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+class router,citizen,admin tone4
+```
+
+</details>
+
+**Follow a report in the code** · [Report form](frontend/src/pages/user/ReportIssuePage.tsx) → [API services](frontend/src/api/services.ts) → [Complaint controller](backend/src/controllers/complaintController.js) → [Admin review](backend/src/controllers/adminController.js)
 
 | Part | Implementation | Responsibility |
 | --- | --- | --- |
