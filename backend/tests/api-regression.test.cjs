@@ -101,3 +101,23 @@ test('one complaint page signs distinct uncached photos together and preserves o
   }
   assert.equal(calls, 1);
 });
+
+test('an unavailable login limiter gives retry guidance without looking up the account', async t => {
+  const { login } = require('../src/controllers/authController');
+  t.mock.method(db, 'rpc', () => ({ single: async () => ({ error: { message: 'upstream unavailable' } }) }));
+  t.mock.method(db, 'from', () => assert.fail('password lookup must wait for the limiter'));
+  const headers = {};
+  let status;
+  const result = await new Promise((resolve, reject) => {
+    const res = {
+      set(k, v) { headers[k] = v; return this; },
+      status(code) { status = code; return this; },
+      json: resolve,
+    };
+    login({ body: { email: 'fixture@example.invalid', password: 'fixture' } }, res, reject);
+  });
+  assert.equal(status, 503);
+  assert.equal(headers['Retry-After'], '30');
+  assert.equal(headers['Cache-Control'], 'no-store');
+  assert.match(result.message, /try again in 30 seconds/i);
+});

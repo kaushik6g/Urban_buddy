@@ -138,6 +138,12 @@ function limited(res, seconds) {
   });
 }
 
+function signInUnavailable(res) {
+  return res.set('Cache-Control', 'no-store').set('Retry-After', '30').status(503).json({
+    success: false, message: 'Sign-in is temporarily unavailable. Please try again in 30 seconds.',
+  });
+}
+
 const login = asyncHandler(async (req, res, next) => {
   const email = req.body.email.trim().toLowerCase();
   const password = req.body.password;
@@ -146,7 +152,7 @@ const login = asyncHandler(async (req, res, next) => {
   const { data: attempt, error: limitError } = await supabase.rpc('reserve_login_attempt', {
     p_account: account, p_ticket: ticket,
   }).single();
-  if (limitError || !attempt) throw new ApiError(503, 'Sign-in is temporarily unavailable.');
+  if (limitError || !attempt) return signInUnavailable(res);
   if (attempt.wait_seconds > 0) return limited(res, attempt.wait_seconds);
 
   const { data: user, error } = await supabase
@@ -155,7 +161,7 @@ const login = asyncHandler(async (req, res, next) => {
     .eq('email', email)
     .maybeSingle();
 
-  if (error) throw new ApiError(503, 'Sign-in is temporarily unavailable.');
+  if (error) return signInUnavailable(res);
   if (!user || !await bcrypt.compare(password, user.password)) {
     if (attempt.failure_delay > 0) return limited(res, attempt.failure_delay);
     return next(new ApiError(401, 'Invalid email or password'));
@@ -164,7 +170,7 @@ const login = asyncHandler(async (req, res, next) => {
   // Only the latest reservation may reset the counter. Keep newer attempts intact.
   const { error: clearError } = await supabase.from('login_attempt_limits').update({ attempts: 0, blocked_until: '1970-01-01T00:00:00Z' })
     .eq('account_key', account).eq('last_ticket', ticket);
-  if (clearError) throw new ApiError(503, 'Sign-in is temporarily unavailable.');
+  if (clearError) return signInUnavailable(res);
   return res.status(200).json({
     success: true, message: 'Login successful', token: signToken(user), user: sanitizeUser(user),
   });
